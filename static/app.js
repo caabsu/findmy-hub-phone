@@ -176,13 +176,13 @@
     });
     devices.push(
       {
-        id: "info-airpods", name: "AirPods Pro", kind: "airpods", model: "Inherited location", os_version: "", transport: "Bluetooth",
+        id: "info-airpods", name: "AirPods Pro", kind: "airpods", role: "inherited", model: "Inherited location", os_version: "", transport: "Bluetooth",
         connected: true, controllable: false, experimental: false, is_anchor: false, status: "inherited", location: null, error: null,
         detail: "No GPS. They can appear around the paired iPhone, but nearby Apple devices may still reveal where they really are.",
         sync_state: "inherited", in_travel_group: false, desired_revision: null, applied_revision: null,
       },
       {
-        id: "info-watch", name: "Apple Watch", kind: "watch", model: "Not directly controllable", os_version: "", transport: "Wi-Fi / cellular / iPhone",
+        id: "info-watch", name: "Apple Watch", kind: "watch", role: "unsupported", model: "Not directly controllable", os_version: "", transport: "Wi-Fi / cellular / iPhone",
         connected: true, controllable: false, experimental: false, is_anchor: false, status: "unsupported", location: null, error: null,
         detail: "Find My reports a Watch over its own connection. These iPhone/iPad tools cannot command it.",
         sync_state: "unsupported", in_travel_group: false, desired_revision: null, applied_revision: null,

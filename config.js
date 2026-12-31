@@ -5,7 +5,7 @@
  */
 window.FMH_CONFIG = {
   version: 2,
-  relay: "https://ntfy.sh",
+  relay: "https://ntfy.envs.net",
   commandTopic: "fmh-v2-7c4e91b2d6f8053a1c9e4b7d2f60815",
   ackTopic: "fmh-v2-7c4e91b2d6f8053a1c9e4b7d2f60815-ack",
   pollMs: 1800,
