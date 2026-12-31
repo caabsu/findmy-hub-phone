@@ -602,7 +602,7 @@
   function setConnection(online) {
     state.online = online;
     els.connection.className = `connection ${online ? "is-live" : "is-offline"}`;
-    els.connectionLabel.textContent = online ? (state.mode === "phone" ? "Phone authority · relay online" : state.mode === "demo" ? "Demo · simulated only" : "Hub connected") : "Relay offline · target still on phone";
+    els.connectionLabel.textContent = online ? (state.mode === "phone" ? "Relay online" : state.mode === "demo" ? "Demo · only simulated" : "Hub connected") : "Relay offline · saved";
   }
 
   function applyState(data) {
