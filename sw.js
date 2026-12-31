@@ -1,5 +1,5 @@
 /* Cache only the app shell. Relay traffic always goes directly to the network. */
-const CACHE = "find-my-hub-phone-v2";
+const CACHE = "find-my-hub-phone-v3";
 const ASSETS = [
   "./",
   "./index.html",

@@ -240,7 +240,9 @@
     state.relayBusy = true;
     let online = true;
     try {
-      if (p.desired && p.lastPublishedRevision !== p.desired.revision) {
+      const dueForRefresh = Date.now() - Number(p.lastPublishAttemptAt || 0) >= Number(CONFIG.republishMs || 30000);
+      if (p.desired && (p.lastPublishedRevision !== p.desired.revision || dueForRefresh)) {
+        p.lastPublishAttemptAt = Date.now();
         online = await publishPendingCommand();
       }
       if (online) {
