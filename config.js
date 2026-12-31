@@ -11,8 +11,8 @@ window.FMH_CONFIG = {
   tickMs: 5000,
   republishMs: 300000,
   devices: [
-    { id: "iphone-main", name: "My iPhone", kind: "iphone", model: "Central iPhone · native agent", os_version: "", transport: "Internet relay", anchor: true },
-    { id: "ipad-main", name: "My iPad", kind: "ipad", model: "Companion agent", os_version: "", transport: "Internet relay" },
-    { id: "mac-self", name: "My MacBook Pro", kind: "mac", model: "Privileged background agent", os_version: "", transport: "Internet relay", experimental: true }
+    { id: "iphone-main", name: "iPhone", kind: "iphone", anchor: true },
+    { id: "ipad-main", name: "iPad", kind: "ipad" },
+    { id: "mac-self", name: "MacBook", kind: "mac" }
   ]
 };
