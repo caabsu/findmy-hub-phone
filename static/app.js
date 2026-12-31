@@ -203,11 +203,10 @@
     const issuedAt = Math.max(Date.now(), p.issuedAt + 1);
     p.issuedAt = issuedAt;
     p.desired = { revision: p.counter, issuedAt, assignments };
-    p.lastPublishedRevision = 0;
     persistPhoneAuthority(); // durable intent precedes any network I/O
     const published = await publishPendingCommand();
     state.relayOnline = published;
-    p.relayOnline = published || Boolean(state.ackStream && state.ackStream.readyState === 1);
+    p.relayOnline = published;
     return {
       results: resultIds.map((id) => ({ id, ok: true, pending: true, message: published ? "Published." : "Saved on this phone." })),
       state: buildPhoneState(),
@@ -284,7 +283,7 @@
     p.lastPublishAttemptAt = Date.now();
     const online = await publishPendingCommand();
     state.relayBusy = false;
-    p.relayOnline = online || state.ackStream && state.ackStream.readyState === EventSource.OPEN;
+    p.relayOnline = online;
     applyState(buildPhoneState());
   }
 
