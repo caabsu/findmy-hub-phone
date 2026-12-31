@@ -8,8 +8,8 @@ window.FMH_CONFIG = {
   relay: "https://ntfy.envs.net",
   commandTopic: "fmh-v2-7c4e91b2d6f8053a1c9e4b7d2f60815",
   ackTopic: "fmh-v2-7c4e91b2d6f8053a1c9e4b7d2f60815-ack",
-  pollMs: 1800,
-  republishMs: 30000,
+  tickMs: 5000,
+  republishMs: 300000,
   devices: [
     { id: "iphone-main", name: "My iPhone", kind: "iphone", model: "Central iPhone · native agent", os_version: "", transport: "Internet relay", anchor: true },
     { id: "ipad-main", name: "My iPad", kind: "ipad", model: "Companion agent", os_version: "", transport: "Internet relay" },

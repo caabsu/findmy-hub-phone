@@ -112,6 +112,7 @@
   async function publishPendingCommand() {
     const p = state.phone;
     if (!p.desired || p.lastPublishedRevision === p.desired.revision) return true;
+    p.lastPublishAttemptAt = Date.now();
     try {
       const response = await fetch(`${CONFIG.relay}/${CONFIG.commandTopic}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(phoneCommand()),
@@ -206,6 +207,7 @@
     persistPhoneAuthority(); // durable intent precedes any network I/O
     const published = await publishPendingCommand();
     state.relayOnline = published;
+    p.relayOnline = published || Boolean(state.ackStream && state.ackStream.readyState === 1);
     return {
       results: resultIds.map((id) => ({ id, ok: true, pending: true, message: published ? "Published." : "Saved on this phone." })),
       state: buildPhoneState(),
@@ -234,43 +236,55 @@
     return publishChange(assignments, ids);
   }
 
+  function acceptAck(ack) {
+    const p = state.phone;
+    if (!ack || ack.v !== 2 || ack.type !== "ack" || ack.controller !== p.controllerId) return false;
+    if (!CONFIG.devices.some((d) => d.id === ack.device_id) || typeof ack.revision !== "number") return false;
+    const at = Number(ack.at) || Date.now();
+    const old = p.acks[ack.device_id];
+    if (old && (ack.revision < old.revision || (ack.revision === old.revision && at < (Number(old.at) || 0)))) return false;
+    p.acks[ack.device_id] = { revision: ack.revision, state: String(ack.state), error: ack.error || null, at };
+    return true;
+  }
+
+  function connectAckStream() {
+    if (!("EventSource" in window)) return;
+    const p = state.phone;
+    if (state.ackStream) state.ackStream.close();
+    const source = new EventSource(`${CONFIG.relay}/${CONFIG.ackTopic}/sse?since=all`);
+    state.ackStream = source;
+    source.onopen = () => {
+      p.relayOnline = true;
+      applyState(buildPhoneState());
+    };
+    source.onmessage = (event) => {
+      try {
+        const envelope = JSON.parse(event.data);
+        if (envelope.event !== "message" || typeof envelope.message !== "string") return;
+        if (acceptAck(JSON.parse(envelope.message))) {
+          persistPhoneAuthority();
+          applyState(buildPhoneState());
+        }
+      } catch (_) { /* unrelated or malformed relay event */ }
+    };
+    source.onerror = () => {
+      p.relayOnline = false;
+      applyState(buildPhoneState());
+      // EventSource reconnects automatically using the server's retry hint.
+    };
+  }
+
   async function syncRelay() {
     const p = state.phone;
-    if (!p || state.relayBusy) return;
+    if (!p || state.relayBusy || !p.desired) return;
+    const unpublished = p.lastPublishedRevision !== p.desired.revision;
+    const wait = unpublished ? 5000 : Number(CONFIG.republishMs || 300000);
+    if (Date.now() - Number(p.lastPublishAttemptAt || 0) < wait) return;
     state.relayBusy = true;
-    let online = true;
-    try {
-      const dueForRefresh = Date.now() - Number(p.lastPublishAttemptAt || 0) >= Number(CONFIG.republishMs || 30000);
-      if (p.desired && (p.lastPublishedRevision !== p.desired.revision || dueForRefresh)) {
-        p.lastPublishAttemptAt = Date.now();
-        online = await publishPendingCommand();
-      }
-      if (online) {
-        const response = await fetch(`${CONFIG.relay}/${CONFIG.ackTopic}/json?poll=1&since=all`, { cache: "no-store" });
-        if (!response.ok) throw new Error(`Relay poll failed (${response.status}).`);
-        const text = await response.text();
-        let changed = false;
-        text.split(/\r?\n/).forEach((line) => {
-          if (!line.trim()) return;
-          try {
-            const envelope = JSON.parse(line);
-            if (envelope.event !== "message" || typeof envelope.message !== "string") return;
-            const ack = JSON.parse(envelope.message);
-            if (!ack || ack.v !== 2 || ack.type !== "ack" || ack.controller !== p.controllerId) return;
-            if (!CONFIG.devices.some((d) => d.id === ack.device_id) || typeof ack.revision !== "number") return;
-            const at = Number(ack.at) || Date.now();
-            const old = p.acks[ack.device_id];
-            if (!old || ack.revision > old.revision || (ack.revision === old.revision && at >= (Number(old.at) || 0))) {
-              p.acks[ack.device_id] = { revision: ack.revision, state: String(ack.state), error: ack.error || null, at };
-              changed = true;
-            }
-          } catch (_) { /* ignore unrelated relay messages */ }
-        });
-        if (changed) persistPhoneAuthority();
-      }
-    } catch (_) { online = false; }
+    p.lastPublishAttemptAt = Date.now();
+    const online = await publishPendingCommand();
     state.relayBusy = false;
-    p.relayOnline = online;
+    p.relayOnline = online || state.ackStream && state.ackStream.readyState === EventSource.OPEN;
     applyState(buildPhoneState());
   }
 
@@ -793,8 +807,9 @@
   hydrateCachedState();
   applyState(buildPhoneState());
   renderActionState();
+  connectAckStream();
   syncRelay();
-  window.setInterval(() => { if (!state.busy && document.visibilityState === "visible") syncRelay(); }, CONFIG.pollMs);
+  window.setInterval(() => { if (!state.busy && document.visibilityState === "visible") syncRelay(); }, CONFIG.tickMs || 5000);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
-  window.__findMyHub = { state, setTarget, loadState, syncRelay, buildPhoneState, publishPendingCommand };
+  window.__findMyHub = { state, setTarget, loadState, syncRelay, connectAckStream, buildPhoneState, publishPendingCommand };
 })();
