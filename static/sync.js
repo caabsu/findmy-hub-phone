@@ -40,6 +40,13 @@
       routeCheck = false,
       awake = false;
     const current = () => local(get()).desired;
+    // A remote follower must reconcile newer commands before reapplying.
+    // Only the controlling iPhone keeps a native background assignment.
+    const backgroundEnabled = () => !get().follower && get().background !== false;
+    async function updateBackground() {
+      if (!transport) return;
+      runtime.backgroundStatus = await invoke("background", { enabled: backgroundEnabled() });
+    }
     function setAwake() {
       const active = !!(get().stayAwake && current()?.mode === "location" && !document.hidden);
       if (!transport || active === awake) return;
@@ -103,7 +110,14 @@
         const info =
           m.mode === "real"
             ? await invoke("restore", { discovery })
-            : await invoke("move", { lat: m.lat, lon: m.lon, renewal, discovery });
+            : await invoke("move", {
+                lat: m.lat,
+                lon: m.lon,
+                renewal,
+                discovery,
+                background: backgroundEnabled(),
+              });
+        if (info?.backgroundStatus) runtime.backgroundStatus = info.backgroundStatus;
         if (m.mode === "location" && info?.route === false) throw Error("Local connection interrupted.");
         runtime.route = m.mode === "location";
       } catch (e) {
@@ -504,6 +518,7 @@
     return {
       tick,
       apply,
+      updateBackground,
       setup,
       leave,
       runtime,

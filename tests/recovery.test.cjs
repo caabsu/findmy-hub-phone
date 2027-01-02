@@ -207,3 +207,36 @@ test("foreground only, including optional stay awake and immediate return from s
     [true, false, true, false],
   );
 });
+
+test("only an applied local assignment arms background monitoring, and disabling it survives a refresh", async (t) => {
+  const f = fixture(t);
+  await f.start();
+  assert.equal(f.moves()[0].background, true);
+  f.state.target = Hub.place({ lat: 5, lon: 40 });
+  f.state.background = false;
+  await f.engine.updateBackground();
+  assert.deepEqual(f.calls.at(-1), { action: "background", enabled: false });
+  await f.advance(21000);
+  assert.equal(f.moves().at(-1).background, false);
+  assert.equal(f.moves().at(-1).lat, 10);
+  await f.hide(true);
+  await f.advance(30000);
+  assert.equal(f.moves().length, 2);
+  await f.hide(false);
+  assert.equal(f.moves().at(-1).background, false);
+  f.state.background = true;
+  await f.engine.updateBackground();
+  assert.deepEqual(f.calls.at(-1), { action: "background", enabled: true });
+  Hub.commit(f.state, "real", true);
+  await f.engine.apply();
+  assert.equal(f.calls.at(-1).action, "restore");
+  await f.advance(60000);
+  assert.equal(f.moves().length, 3);
+});
+
+test("a remote follower does not keep an out-of-date command alive behind the controller", async (t) => {
+  const f = fixture(t);
+  f.state.follower = { ...f.state.local, id: "remote" };
+  await f.engine.apply();
+  assert.equal(f.moves()[0].background, false);
+});

@@ -522,6 +522,35 @@
     if (page === "places") paint("panel", placesPanel());
     if (page === "devices") paint("panel", devicePanel());
   }
+  function backgroundDetail(status) {
+    if (state.background === false) return "Checks pause when you leave Hub.";
+    switch (status) {
+      case "active":
+        return "Checking this place. Uses more battery.";
+      case "denied":
+        return "Allow location access in iPhone Settings.";
+      case "approximate":
+        return "Turn on Precise Location to verify.";
+      default:
+        return "Keep checking your place in the background.";
+    }
+  }
+  async function refreshBackground() {
+    const detail = dialog
+      .querySelector('[data-setting="background"]')
+      ?.closest("label")
+      .querySelector("small");
+    if (!detail) return;
+    try {
+      engine.runtime.backgroundStatus = await invoke("backgroundStatus");
+      detail.textContent = backgroundDetail(engine.runtime.backgroundStatus);
+    } catch {
+      detail.textContent = "Open Hub again to check access.";
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && modal === "settings") void refreshBackground();
+  });
   function settings() {
     const r = engine.runtime;
     sheet(
@@ -532,6 +561,7 @@
       ${
         native
           ? `<div class="group"><div class="item">${badge("phone")}${item(r.recovering ? "Reconnecting" : r.prepared ? "Connected" : r.paired ? "Paired" : "Pairing needed", r.integrated ? "Works on this iPhone" : "Connect your local VPN first", "wrap")}</div>
+      ${state.follower ? "" : setting("background", "Continue when locked", backgroundDetail(r.backgroundStatus), state.background !== false)}
       ${setting("stayAwake", "Keep screen awake", "While Hub is open with a place set.", state.stayAwake)}</div>
       ${r.paired ? "" : "<p>Install from your Mac to pair.</p>"}
       <button class="secondary spaced" data-action="prepare" ${r.busy ? "disabled" : ""}>Check connection</button>
@@ -551,6 +581,7 @@
         <button class="item" data-action="import">${item("Import places", "Paste a copy from another device")}${icon("arrow")}</button>
       </div><p class="hint">Find My may show another location.</p>`,
     );
+    void refreshBackground();
   }
   async function copy(value, message) {
     try {
@@ -911,8 +942,29 @@
           s[id] = checked;
           if (id === "history" && !checked) s.recent = [];
         })
-      )
+      ) {
         e.target.checked = !checked;
+        return;
+      }
+      if (id === "background") {
+        const input = e.target;
+        input.disabled = true;
+        engine
+          .updateBackground()
+          .then(refreshBackground)
+          .catch(() => {
+            if (
+              change((s) => {
+                s.background = !checked;
+              })
+            )
+              input.checked = !checked;
+            toast("Couldn’t change background checks. Try again.");
+          })
+          .finally(() => {
+            input.disabled = false;
+          });
+      }
       if (id === "stayAwake") engine.tick();
       if (id === "privateMode") {
         reverse++;
