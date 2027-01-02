@@ -66,11 +66,50 @@
       throw e;
     }
   }
+  // Reuse the same vector tiles in both themes. Tint the underlying features
+  // so street names and control overlays stay crisp at every zoom.
+  function mapStyle() {
+    const style = structuredClone(HubStyles[theme]);
+    const color = (sun, moon) => (theme === "dark" ? moon : sun);
+    const ground = color("#f4ebdb", "#272725");
+    for (const layer of style.layers) {
+      const { id, type } = layer;
+      const paint = (layer.paint ??= {});
+      if (type === "symbol") {
+        if (!layer.layout?.["text-field"]) continue;
+        paint["text-color"] = id.startsWith("water")
+          ? color("#347873", "#a7dbce")
+          : /^(highway|poi)/.test(id)
+            ? color("#726458", "#ccbba8")
+            : color("#443e34", "#f6e2be");
+        paint["text-halo-color"] = color("#fff9ef", "#272725");
+        continue;
+      }
+      let tint;
+      if (id === "background" || id === "landuse_residential") tint = ground;
+      else if (id.startsWith("water")) tint = color("#94ceca", "#1c5256");
+      else if (/park|grass|wood|pitch|cemetery|wetland/.test(id)) {
+        tint = /wood|pitch/.test(id) ? color("#7fb79a", "#224c3a") : color("#acca91", "#36563f");
+        if (paint["fill-outline-color"]) paint["fill-outline-color"] = tint;
+      } else if (id.startsWith("building")) {
+        tint = color("#e6d7c2", "#393632");
+        if (type === "fill") paint["fill-outline-color"] = color("#d5c5b2", "#292825");
+      } else if (id.startsWith("landuse_")) tint = color("#efd7bc", "#4a3f35");
+      else if (/^(highway|bridge|tunnel|road|railway)_?/.test(id) && type === "line") {
+        if (/casing|rail/.test(id)) tint = color("#d6c4ac", "#242320");
+        else if (/motorway|trunk_primary/.test(id)) tint = color("#ffcb8c", "#c0875a");
+        else if (/major|secondary/.test(id)) tint = color("#fff6da", "#88745d");
+        else tint = color("#fffdf6", "#585550");
+      }
+      if (tint) paint[type + "-color"] = tint;
+    }
+    return style;
+  }
   function layers(next, local) {
     theme = next;
     offline = local;
     notice(local || !navigator.onLine ? "Offline map" : "");
-    if (view) view.setStyle(structuredClone(HubStyles[theme]), { diff: false });
+    if (view) view.setStyle(mapStyle(), { diff: false });
   }
   function init(p, drop) {
     const gl = window.maplibregl;
@@ -79,7 +118,7 @@
       gl.addProtocol("localmap", load);
       view = new gl.Map({
         container: "map",
-        style: structuredClone(HubStyles[theme]),
+        style: mapStyle(),
         center: [p.lon, p.lat],
         zoom: 12.45,
         minZoom: 2,
@@ -97,7 +136,7 @@
       view.setPadding({ top: 0, left: 0, right: 0, bottom: 56 });
       const el = document.createElement("div");
       el.className = "marker";
-      el.innerHTML = '<div class="aura"></div><div class="target"></div>';
+      el.innerHTML = `<div class="aura"></div><div class="target">${icon("go")}</div>`;
       pin = new gl.Marker({ element: el, anchor: "center", draggable: true })
         .setLngLat([p.lon, p.lat])
         .addTo(view);
@@ -107,15 +146,20 @@
       };
       pin.on("dragend", () => choose(pin.getLngLat()));
       view.on("click", (e) => choose(e.lngLat));
-      view.on("error", () => notice("Map offline"));
-      view.on("idle", () => {
-        if (
-          view.areTilesLoaded() &&
-          view.getSource("openmaptiles") &&
-          view.queryRenderedFeatures().length > 1
-        )
-          notice(offline || !navigator.onLine ? "Offline map" : "");
+      // A network error can mean a single missing label, or no tiles at all.
+      // Keep any useful, cached geography visible in the first case.
+      let coverageTimer;
+      const coverage = () => {
+        clearTimeout(coverageTimer);
+        const covered = view.getSource("openmaptiles") && view.queryRenderedFeatures().length > 0;
+        view.getContainer().classList.toggle("unmapped", !covered);
+        notice(!covered ? "Map unavailable" : offline || !navigator.onLine ? "Offline map" : "");
+      };
+      view.on("error", () => {
+        clearTimeout(coverageTimer);
+        coverageTimer = setTimeout(coverage, 250);
       });
+      view.on("idle", coverage);
       new ResizeObserver(() => view.resize()).observe(document.getElementById("map"));
     } catch {
       notice("Map offline");
@@ -124,16 +168,38 @@
   globalThis.HubMap = {
     init,
     layers,
-    set: (p) => pin?.setLngLat([p.lon, p.lat]),
+    set: (p) => {
+      if (!pin) return;
+      const previous = pin.getLngLat();
+      if (previous.lat !== p.lat || previous.lng !== p.lon) pin.setLngLat([p.lon, p.lat]);
+    },
+    highlight: () => {
+      if (!pin || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      pin
+        .getElement()
+        .querySelector(".target")
+        .animate(
+          [
+            { transform: "translateY(-16px) scale(.75)", opacity: 0 },
+            { transform: "translateY(2px) scale(1.08)", opacity: 1, offset: 0.6 },
+            { transform: "translateY(0) scale(1)" },
+          ],
+          { duration: 390, easing: "ease-out" },
+        );
+    },
     resize: () => view?.resize(),
-    center: (p, zoom) =>
-      view
-        ?.resize()
-        .easeTo({
-          center: [p.lon, p.lat],
-          zoom: zoom || view.getZoom(),
-          duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 460,
-        }),
+    center: (p, zoom) => {
+      if (!view) return;
+      view.resize();
+      const center = [p.lon, p.lat];
+      const camera = { center, zoom: zoom || view.getZoom() };
+      // Don't fetch a trail of unrelated tiles when jumping between cities.
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return view.jumpTo(camera);
+      if (!view.getBounds().contains(center)) {
+        view.jumpTo(camera);
+        view.getCanvas().animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 350 });
+      } else view.easeTo({ ...camera, duration: 440 });
+    },
     zoomIn: () => view?.zoomIn(),
     zoomOut: () => view?.zoomOut(),
   };

@@ -29,6 +29,7 @@
     timer,
     draft,
     editId,
+    pictureChosen,
     matches = [],
     sequence = 0,
     abort,
@@ -90,7 +91,7 @@
   function layers() {
     const theme = state.theme === "auto" ? (media.matches ? "dark" : "light") : state.theme;
     document.documentElement.dataset.theme = theme;
-    document.querySelector("meta[name=theme-color]").content = theme === "dark" ? "#111110" : "#faf9f6";
+    document.querySelector("meta[name=theme-color]").content = theme === "dark" ? "#161716" : "#f8f6ef";
     HubMap.layers(theme, state.privateMode);
   }
   function center(zoom) {
@@ -131,16 +132,26 @@
       return;
     }
     if (page !== "map" || dialog.open) navigate("map");
-    if (fly) {
-      $("title").animate?.(
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.querySelector(".selection .stretch").animate?.(
         [
-          { opacity: 0.2, transform: "translateY(4px)" },
+          { opacity: 0, transform: "translateY(7px)" },
           { opacity: 1, transform: "none" },
         ],
-        { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260 },
+        { duration: 320, easing: "cubic-bezier(.2,.75,.15,1)" },
       );
-      requestAnimationFrame(() => center(14));
     }
+    if (fly)
+      requestAnimationFrame(() => {
+        center(14);
+        const current = $("shortcuts").querySelector(".chosen");
+        if (current && !$("mapPage").classList.contains("expanded"))
+          current.scrollIntoView({
+            block: "nearest",
+            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+          });
+      });
+    HubMap.highlight();
   }
   let lastLookup = 0;
   async function lookup(query, pin, signal) {
@@ -186,7 +197,7 @@
   }
 
   const row = (p, action = "choose", id = p.id) =>
-    `<button class="item result" data-action="${action}" data-id="${esc(id)}">${badge(p.icon)}${item(p.name, address(p))}</button>`;
+    `<button class="item result" data-action="${action}" data-id="${esc(id)}">${p.icon === "clock" ? badge("clock") : '<span class="badge vignette">' + placeArt(p.icon) + "</span>"}${item(p.name, address(p))}</button>`;
   function drawMatches(data, empty = "No matches. Try a street and city.") {
     matches = data;
     $("matches").innerHTML = data.length
@@ -270,6 +281,7 @@
   function startEdit(p) {
     reverse++;
     editId = p && saved(p)?.id;
+    pictureChosen = !!editId;
     draft = p ? { ...p } : { name: "", address: "", icon: "pin", favorite: true };
     if (p && !editId && p.name !== "Dropped pin")
       draft.address = [p.name, p.address].filter(Boolean).join(", ");
@@ -287,19 +299,25 @@
       ${selected ? "" : text("usePin", "Use map pin")}
       <label class="caption" for="nickname">Name</label>
       <div class="field"><input id="nickname" value="${esc(draft.name)}" placeholder="Home, office, café" maxlength="80" autocomplete="off"></div>
-      <div class="choices spaced">${Hub.icons.map((i) => `<button type="button" data-action="glyph" aria-label="${i}" data-id="${i}" class="${draft.icon === i ? "picked" : ""}">${icon(i)}</button>`).join("")}</div>
+      <div class="choices spaced" role="group" aria-label="Preset picture">${Hub.icons.map((i) => `<button type="button" data-action="glyph" aria-label="${i}" data-id="${i}" aria-pressed="${draft.icon === i}" class="vignette">${placeArt(i)}</button>`).join("")}</div>
       <div class="group">${setting("favorite", "Pin preset", "Show first", draft.favorite)}</div>
       <button type="submit" class="primary">${editId ? "Save changes" : "Save place"}</button>
       ${editId ? '<button type="button" class="text danger spaced" data-action="delete">Delete place</button>' : ""}</form>`,
     );
     $("nickname").oninput = (e) => {
       draft.name = e.target.value;
-      const hint = /^(home|house)$/i.test(draft.name.trim())
-        ? "home"
-        : /^(work|office)$/i.test(draft.name.trim())
-          ? "work"
-          : null;
-      if (hint) glyph(hint);
+      if (pictureChosen) return;
+      const hints = [
+        [/^(home|house)$/i, "home"],
+        [/^(work|office)$/i, "work"],
+        [/^(coffee|café|cafe)$/i, "coffee"],
+        [/^(airport|flight)$/i, "plane"],
+        [/^(park|lake)$/i, "park"],
+        [/^(New York|NYC)$/i, "skyline"],
+        [/^Seoul$/i, "palace"],
+      ];
+      const hint = hints.find(([name]) => name.test(draft.name.trim()));
+      if (hint) glyph(hint[1]);
     };
     $("editor").onsubmit = (e) => {
       e.preventDefault();
@@ -325,7 +343,7 @@
     draft.icon = id;
     document
       .querySelectorAll(".choices button")
-      .forEach((b) => b.classList.toggle("picked", b.dataset.id === id));
+      .forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === id));
   }
 
   function status(d) {
@@ -429,6 +447,31 @@
     target.innerHTML = html;
     target.rendered = html;
   };
+  // A connection update shouldn't replace the saved rows, keyboard focus
+  // or scroll position. Move just the selection when the preview changes.
+  let renderedPlaces;
+  function renderPresets(favorite) {
+    const list = $("shortcuts");
+    const key = JSON.stringify(state.places);
+    if (key !== renderedPlaces) {
+      list.innerHTML = HubViews.presets(sorted());
+      renderedPlaces = key;
+    }
+    const old = list.querySelector(".chosen");
+    const next =
+      favorite && Array.from(list.children).find((row) => row.firstElementChild?.dataset.id === favorite.id);
+    if (old === next) return;
+    if (old) {
+      old.classList.remove("chosen");
+      old.firstElementChild.setAttribute("aria-pressed", "false");
+    }
+    if (next) {
+      const delta = old ? old.offsetTop - next.offsetTop : 0;
+      next.style.setProperty("--from", Math.abs(delta) <= list.clientHeight ? delta + "px" : "0px");
+      next.classList.add("chosen");
+      next.firstElementChild.setAttribute("aria-pressed", "true");
+    }
+  }
   function render() {
     if (!engine) return;
     const p = state.target,
@@ -447,9 +490,10 @@
     $("detail").title = "Copy " + coords(p);
     $("detail").setAttribute("aria-label", address(p) + ". Copy coordinates");
     paint("save", icon(favorite ? "saved" : "bookmark"));
+    $("save").classList.toggle("saved", !!favorite);
     $("save").setAttribute("aria-label", favorite ? "Edit preset" : "Save preset");
     $("mapPage").dataset.count = String(Math.max(2, state.places.length));
-    paint("shortcuts", HubViews.presets(sorted(), p));
+    renderPresets(favorite);
     paint("connections", HubViews.connections(state, r, list));
     paint("controls", HubViews.controls(state, r, list, native));
     HubMap.set(p);
@@ -466,7 +510,7 @@
       ${
         native
           ? `<div class="group"><div class="item">${badge("phone")}${item(r.prepared ? "Connection checked" : r.paired ? "Paired" : "Pairing needed", r.integrated ? "Local connection" : "Connect your local VPN first", "wrap")}</div></div>
-      <p>${r.paired ? "Allow the local connection if asked." : "Install from your Mac to pair."}</p>
+      ${r.paired ? "" : "<p>Install from your Mac to pair.</p>"}
       <button class="secondary spaced" data-action="prepare" ${r.busy ? "disabled" : ""}>Check connection</button>
       <button class="secondary spaced" data-action="realLocal" ${r.busy ? "disabled" : ""}>Restore this device</button>`
           : "<p>Install Hub to change this iPhone’s location.</p>"
@@ -556,7 +600,10 @@
     edit: (id) => startEdit(state.places.find((p) => p.id === id)),
     backEdit: editor,
     findAddress: () => search(true),
-    glyph,
+    glyph: (id) => {
+      pictureChosen = true;
+      glyph(id);
+    },
     usePin: () => pickPin(),
     result: (id) => pick(matches[id]),
     recent: (id) => select(state.recent[id]),

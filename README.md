@@ -5,10 +5,12 @@ This folder is shared by the installed iPhone app and [the hosted controller](ht
 ## Use Hub
 
 - Choose a preset or search. The map previews the selection. **Set location** applies it.
-- Use **Add** to save an address or coordinates. Pin a preset to put it first. The menu alongside it edits or deletes it.
+- Use **Add** to save an address or coordinates. Pick a picture to recognize it quickly. Pin a preset to put it first. The menu alongside it edits or deletes it.
 - Tap the device strip to see which devices are connected and which location each one last acknowledged. **Connected** means the device responded. **Verify** and **Check Mac** check the location separately.
 - A linked Mac follows when available. Turning off **Move with iPhone** requests a restore. **Set on iPhone only** leaves the Mac alone. A Mac can save a change before macOS uses it. Restarting may be necessary, including after a restore.
-- **Work offline** pauses device sync, address search, and map downloads. Saved places and typed coordinates still work. Resume syncing to send pending changes.
+- **Work offline** pauses device sync, address search, and map downloads. Saved places and typed coordinates still work. Resume syncing to send pending changes. If the map hasn’t been saved, the pin appears on a patterned background.
+
+The app uses your system appearance and motion preferences. Choose **Settings → Appearance** to keep it light or dark.
 
 ## Privacy and maintenance
 

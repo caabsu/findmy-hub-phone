@@ -1,6 +1,6 @@
 "use strict";
 (() => {
-  const { same, macReading } = Hub;
+  const { macReading } = Hub;
   const escape = (value) =>
     String(value ?? "").replace(
       /[&<>"']/g,
@@ -57,14 +57,13 @@
     return `<div class="split"><button class="primary" data-action="${action}" ${r.busy ? "disabled" : ""}>${r.busy ? '<i class="spinner"></i>Connecting…' : icon(action === "move" ? "go" : "plus") + label}</button>
       ${restore ? button("restore", "undo", "Restore real location") : ""}</div>`;
   }
-  function presets(list, target) {
+  function presets(list) {
     return (
       list
         .map((p) => {
-          const chosen = same(p, target);
-          return `<div class="preset ${chosen ? "chosen" : ""}"><button data-action="choose" data-id="${escape(p.id)}" aria-pressed="${chosen}">
-        <span class="badge">${icon(p.icon)}</span>${copy(p.name, p.address || Hub.coords(p))}
-        ${chosen ? '<span class="tick">' + icon("check") + "</span>" : ""}</button>${button("edit", "more", "Edit " + p.name, p.id)}</div>`;
+          return `<div class="preset"><button data-action="choose" data-id="${escape(p.id)}" aria-pressed="false">
+        <span class="badge vignette">${placeArt(p.icon)}</span>${copy(p.name, p.address || Hub.coords(p))}
+        <span class="tick">${icon("check")}</span></button>${button("edit", "more", "Edit " + p.name, p.id)}</div>`;
         })
         .join("") ||
       '<button data-action="add" class="empty-add">' + icon("plus") + "Save your first preset</button>"

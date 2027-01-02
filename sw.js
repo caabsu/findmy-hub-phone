@@ -1,13 +1,14 @@
 const PREFIX = "find-my-hub-phone-";
-const CACHE = PREFIX + "v12";
+const CACHE = PREFIX + "v13";
 const ASSETS = [
   "./",
   "./index.html",
-  "./config.js?v=12",
+  "./config.js?v=13",
   "./manifest.webmanifest",
-  "./static/app.css?v=12",
+  "./static/app.css?v=13",
+  "./static/places.js",
   "./static/views.js",
-  "./static/app.js?v=12",
+  "./static/app.js?v=13",
   "./static/hub.js",
   "./static/sync.js",
   "./static/icons.js",

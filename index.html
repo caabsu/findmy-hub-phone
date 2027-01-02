@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#faf9f6" />
+    <meta name="theme-color" content="#f8f6ef" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
@@ -16,7 +16,7 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" href="./static/icons/icon-192.png" />
     <link rel="stylesheet" href="./static/vendor/maplibre-gl.css" />
-    <link rel="stylesheet" href="./static/app.css?v=12" />
+    <link rel="stylesheet" href="./static/app.css?v=13" />
     <title>Find My Hub</title>
   </head>
   <body>
@@ -24,12 +24,14 @@
       <section id="mapPage" aria-label="Location">
         <header class="mast">
           <div class="wordmark"><i data-i="logo"></i>Hub</div>
-          <button id="find" class="round" data-action="search" aria-label="Search">
-            <i data-i="search"></i>
-          </button>
-          <button class="round" data-action="settings" aria-label="Settings">
-            <i data-i="settings"></i>
-          </button>
+          <div class="actions glass">
+            <button id="find" class="round" data-action="search" aria-label="Search">
+              <i data-i="search"></i>
+            </button>
+            <button class="round" data-action="settings" aria-label="Settings">
+              <i data-i="settings"></i>
+            </button>
+          </div>
         </header>
         <div id="canvas">
           <div id="map" aria-label="Choose a point on the map"></div>
@@ -65,13 +67,14 @@
     <dialog id="sheet" aria-labelledby="sheetTitle"><div id="content"></div></dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <script src="./static/vendor/maplibre-gl.js"></script>
-    <script src="./config.js?v=12"></script>
+    <script src="./config.js?v=13"></script>
     <script src="./static/hub.js"></script>
     <script src="./static/sync.js"></script>
     <script src="./static/icons.js"></script>
+    <script src="./static/places.js"></script>
     <script src="./static/styles.js"></script>
     <script src="./static/map.js"></script>
     <script src="./static/views.js"></script>
-    <script src="./static/app.js?v=12"></script>
+    <script src="./static/app.js?v=13"></script>
   </body>
 </html>

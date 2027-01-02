@@ -2,7 +2,15 @@
 (() => {
   const shapes = {
     search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
-    logo: '<path d="M12 21s-7.3-7.05-7.3-12A7.3 7.3 0 0 1 19.3 9C19.3 13.95 12 21 12 21Z" fill="currentColor" stroke-width="1.2"/><circle cx="12" cy="9" r="3" fill="var(--sand)" stroke="none"/><path d="M3 19c-2.6 2.6 3.8 4 9 4s11.6-1.4 9-4" stroke-width="1.55"/>',
+    logo: `<g stroke="none"><circle fill="#222622" cx="12" cy="12" r="11.5"/>
+      <circle fill="none" stroke="#ffdda7" stroke-width=".8" stroke-dasharray=".1 2.81" cx="12" cy="12" r="9.25"/>
+      <g transform="rotate(37 12 12)" stroke-linejoin="round" stroke-width=".9">
+        <path fill="#ff6736" stroke="#ff6736" d="M12 3 15.65 12h-7.3Z"/>
+        <path fill="#ffab59" d="M12 3v9H8.35Z"/>
+        <path fill="#fff2cc" stroke="#fff2cc" d="M12 21 8.35 12h7.3Z"/>
+        <path fill="#dfbd8f" d="M12 21v-9h3.65Z"/>
+        <circle fill="#27241a" stroke="#f1c888" cx="12" cy="12" r="1.45"/>
+      </g></g>`,
     settings:
       '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
     expand: '<path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/>',

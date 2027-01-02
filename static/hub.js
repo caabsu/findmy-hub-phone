@@ -10,7 +10,7 @@
     Math.abs(p.lon) <= 180;
   const coords = (p) => [p.lat, p.lon].map((n) => n.toFixed(6)).join(", ");
   const clean = (s, max = 80) => (typeof s === "string" ? s.trim().slice(0, max) : "");
-  const icons = ["pin", "home", "work", "heart", "coffee", "plane", "star"];
+  const icons = ["pin", "home", "work", "heart", "coffee", "plane", "star", "park", "skyline", "palace"];
   function place(raw) {
     if (!point(raw)) throw new Error("Check the latitude and longitude.");
     const name = clean(raw.name) || "Dropped pin";
@@ -48,7 +48,7 @@
         address: "Times Square, Manhattan, NY",
         lat: 40.758,
         lon: -73.9855,
-        icon: "star",
+        icon: "skyline",
         favorite: true,
       },
       {
@@ -56,7 +56,7 @@
         address: "Gyeongbokgung, Jongno-gu, Seoul",
         lat: 37.579754,
         lon: 126.976682,
-        icon: "plane",
+        icon: "palace",
         favorite: true,
       },
     ];
@@ -93,6 +93,16 @@
     const s = raw ? JSON.parse(raw) : defaults();
     if (s.version !== 4 || !point(s.target) || !Array.isArray(s.places) || !Array.isArray(s.peers))
       throw new Error("Couldn’t read the places saved on this device.");
+    // Only update the original example artwork. Keep custom choices and IDs.
+    if (!s.illustrations) {
+      for (const p of s.places) {
+        if (p.icon === "star" && p.name === "New York" && same(p, { lat: 40.758, lon: -73.9855 }))
+          p.icon = "skyline";
+        if (p.icon === "plane" && p.name === "Seoul" && same(p, { lat: 37.579754, lon: 126.976682 }))
+          p.icon = "palace";
+      }
+      s.illustrations = true;
+    }
     return s;
   }
   function transaction(current, edit) {
