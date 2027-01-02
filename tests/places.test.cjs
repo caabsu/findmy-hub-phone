@@ -48,3 +48,24 @@ test("every script, stylesheet and icon in the shell can load offline", () => {
     assert.ok(read(url.split("?")[0]).length, "Missing from bundle " + url);
   }
 });
+
+test("dark mode is the default, with later automatic and explicit light choices preserved", () => {
+  let raw;
+  global.localStorage = {
+    getItem: (key) => (key === Hub.key ? raw : null),
+    setItem: (_, value) => (raw = value),
+  };
+  const fresh = Hub.load();
+  assert.equal(fresh.theme, "dark");
+  const prev = { ...fresh, theme: "auto" };
+  delete prev.darkDefault;
+  raw = JSON.stringify(prev);
+  const upgraded = Hub.load();
+  assert.equal(upgraded.theme, "dark");
+  Hub.transaction(upgraded, (s) => {
+    s.theme = "auto";
+  });
+  assert.equal(Hub.load().theme, "auto");
+  raw = JSON.stringify({ ...prev, theme: "light" });
+  assert.equal(Hub.load().theme, "light");
+});

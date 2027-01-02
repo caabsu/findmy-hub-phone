@@ -71,35 +71,35 @@
   function mapStyle() {
     const style = structuredClone(HubStyles[theme]);
     const color = (sun, moon) => (theme === "dark" ? moon : sun);
-    const ground = color("#f4ebdb", "#272725");
+    const ground = color("#f1e8e0", "#302c30");
     for (const layer of style.layers) {
       const { id, type } = layer;
       const paint = (layer.paint ??= {});
       if (type === "symbol") {
         if (!layer.layout?.["text-field"]) continue;
         paint["text-color"] = id.startsWith("water")
-          ? color("#347873", "#a7dbce")
+          ? color("#766971", "#ccbbc9")
           : /^(highway|poi)/.test(id)
-            ? color("#726458", "#ccbba8")
-            : color("#443e34", "#f6e2be");
-        paint["text-halo-color"] = color("#fff9ef", "#272725");
+            ? color("#7c6e69", "#bdaea9")
+            : color("#554848", "#e3d3c7");
+        paint["text-halo-color"] = color("#fff9ef", "#302c30");
         continue;
       }
       let tint;
       if (id === "background" || id === "landuse_residential") tint = ground;
-      else if (id.startsWith("water")) tint = color("#94ceca", "#1c5256");
+      else if (id.startsWith("water")) tint = color("#c9c5ca", "#443e4d");
       else if (/park|grass|wood|pitch|cemetery|wetland/.test(id)) {
-        tint = /wood|pitch/.test(id) ? color("#7fb79a", "#224c3a") : color("#acca91", "#36563f");
+        tint = /wood|pitch/.test(id) ? color("#bdc6b9", "#373b3a") : color("#d3d7c5", "#3a3b37");
         if (paint["fill-outline-color"]) paint["fill-outline-color"] = tint;
       } else if (id.startsWith("building")) {
-        tint = color("#e6d7c2", "#393632");
-        if (type === "fill") paint["fill-outline-color"] = color("#d5c5b2", "#292825");
-      } else if (id.startsWith("landuse_")) tint = color("#efd7bc", "#4a3f35");
+        tint = color("#e7dcd1", "#393338");
+        if (type === "fill") paint["fill-outline-color"] = color("#dcd0c8", "#302b30");
+      } else if (id.startsWith("landuse_")) tint = color("#eddacd", "#47393a");
       else if (/^(highway|bridge|tunnel|road|railway)_?/.test(id) && type === "line") {
-        if (/casing|rail/.test(id)) tint = color("#d6c4ac", "#242320");
-        else if (/motorway|trunk_primary/.test(id)) tint = color("#ffcb8c", "#c0875a");
-        else if (/major|secondary/.test(id)) tint = color("#fff6da", "#88745d");
-        else tint = color("#fffdf6", "#585550");
+        if (/casing|rail/.test(id)) tint = color("#ddcec1", "#2f2b30");
+        else if (/motorway|trunk_primary/.test(id)) tint = color("#ebc3aa", "#956e62");
+        else if (/major|secondary/.test(id)) tint = color("#fff9ee", "#6a5956");
+        else tint = color("#fffdf6", "#484247");
       }
       if (tint) paint[type + "-color"] = tint;
     }

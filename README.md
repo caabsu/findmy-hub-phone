@@ -10,7 +10,7 @@ This folder is shared by the installed iPhone app and [the hosted controller](ht
 - A linked Mac follows when available. Turning off **Move with iPhone** requests a restore. **Set on iPhone only** leaves the Mac alone. A Mac can save a change before macOS uses it. Restarting may be necessary, including after a restore.
 - **Work offline** pauses device sync, address search, and map downloads. Saved places and typed coordinates still work. Resume syncing to send pending changes. If the map hasn’t been saved, the pin appears on a patterned background.
 
-The app uses your system appearance and motion preferences. Choose **Settings → Appearance** to keep it light or dark.
+Hub starts in warm dark mode and respects Reduce Motion. Choose **Settings → Appearance** for Light or Automatic.
 
 ## Privacy and maintenance
 

@@ -91,7 +91,8 @@
   function layers() {
     const theme = state.theme === "auto" ? (media.matches ? "dark" : "light") : state.theme;
     document.documentElement.dataset.theme = theme;
-    document.querySelector("meta[name=theme-color]").content = theme === "dark" ? "#161716" : "#f8f6ef";
+    document.querySelector("meta[name=theme-color]").content = theme === "dark" ? "#1a181a" : "#f8f5f1";
+    if (native) void invoke("appearance", { theme: state.theme }).catch(() => {});
     HubMap.layers(theme, state.privateMode);
   }
   function center(zoom) {

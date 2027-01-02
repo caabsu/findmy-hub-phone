@@ -82,7 +82,7 @@
       peers: [],
       local: { enabled: true },
       follower: null,
-      theme: localStorage.getItem("fmh.theme") || "auto",
+      theme: localStorage.getItem("fmh.theme") || "dark",
       history: true,
       privateMode: false,
       updated: 0,
@@ -93,6 +93,12 @@
     const s = raw ? JSON.parse(raw) : defaults();
     if (s.version !== 4 || !point(s.target) || !Array.isArray(s.places) || !Array.isArray(s.peers))
       throw new Error("Couldn’t read the places saved on this device.");
+    // Upgrade the old automatic default once. Subsequent choices, including
+    // "Automatic", must survive cold launches.
+    if (!s.darkDefault) {
+      if (s.theme !== "light") s.theme = "dark";
+      s.darkDefault = true;
+    }
     // Only update the original example artwork. Keep custom choices and IDs.
     if (!s.illustrations) {
       for (const p of s.places) {
