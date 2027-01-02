@@ -125,6 +125,82 @@
     if (s.target.id === id || same(s.target, p)) s.target = p;
     return p;
   }
+  function assign(d, revision, point, label) {
+    d.desired = {
+      v: 4,
+      type: "set",
+      revision,
+      token: uuid(),
+      mode: point ? "location" : "real",
+      ...(point ? { lat: point.lat, lon: point.lon } : {}),
+    };
+    d.label = point ? label : "";
+    d.ack = null;
+    d.sentAt = 0;
+  }
+
+  // A map preview is never a command. Only copy a choice applied to this
+  // phone, and never share a place the user marked "only this device".
+  function setFollowing(s, peer, enabled) {
+    if (s.follower || !s.peers.includes(peer)) throw new Error("Choose a linked device.");
+    if (peer.enabled === enabled) return;
+    peer.enabled = enabled;
+    if (!enabled) {
+      if (peer.desired?.mode === "location") assign(peer, ++s.seq, null);
+      return;
+    }
+    const local = s.local;
+    if (
+      local?.enabled &&
+      !local.onlyLocal &&
+      local.desired?.mode === "location" &&
+      local.ack?.state === "applied" &&
+      local.ack.token === local.desired.token
+    )
+      assign(peer, ++s.seq, local.desired, local.label);
+  }
+
+  function addPeer(s, { name, kind, secret }) {
+    if (
+      s.follower ||
+      !["mac", "tablet", "phone"].includes(kind) ||
+      !clean(name) ||
+      !/^hub4\.[A-Za-z0-9_-]{43}$/.test(secret)
+    )
+      throw new Error("Check the device name and code.");
+    if (s.peers.some((d) => d.secret === secret)) return false;
+    const d = { id: uuid(), secret, name: clean(name), kind, enabled: false };
+    s.peers.push(d);
+    setFollowing(s, d, true);
+    return true;
+  }
+
+  function checkMac(s, d) {
+    if (
+      !s.peers.includes(d) ||
+      d.kind !== "mac" ||
+      d.desired?.mode !== "location" ||
+      d.ack?.state !== "applied" ||
+      d.ack.token !== d.desired.token
+    )
+      throw new Error("Wait for the Mac to save this place first.");
+    d.desired.check = Math.max(d.desired.check || 0, d.ack.checked || 0) + 1;
+    d.checkStarted = Date.now();
+    d.sentAt = 0;
+  }
+
+  function macReading(d, now = Date.now()) {
+    if (d.kind !== "mac" || d.ack?.state !== "applied") return null;
+    if (d.desired.check > (d.ack.checked || 0)) return now - d.checkStarted < 45000 ? "checking" : "waiting";
+    if (!d.desired.check || d.desired.check !== d.ack.checked) return "saved";
+    return d.ack.reading === "match" && now - d.ack.at >= 300000 ? "earlier" : d.ack.reading;
+  }
+
+  function retryPeer(s, d) {
+    if (!s.peers.includes(d) || !d.desired) throw new Error("Choose a device first.");
+    assign(d, ++s.seq, d.desired.mode === "location" ? d.desired : null, d.label);
+  }
+
   function commit(s, mode, native, onlyLocal = false) {
     if (s.follower) throw new Error("Stop following before making changes.");
     if (!["location", "real"].includes(mode) || !point(s.target)) throw new Error("Choose a place.");
@@ -138,17 +214,8 @@
       // touch the other devices or their pending commands.
       if (!selected && (onlyLocal || mode === "real" || d.desired?.mode !== "location")) continue;
       const move = selected && mode === "location";
-      d.desired = {
-        v: 4,
-        type: "set",
-        revision,
-        token: uuid(),
-        mode: move ? "location" : "real",
-        ...(move ? { lat: s.target.lat, lon: s.target.lon } : {}),
-      };
-      d.label = move ? s.target.name : "";
-      d.ack = null;
-      d.sentAt = 0;
+      if (d === s.local) d.onlyLocal = onlyLocal;
+      assign(d, revision, move ? s.target : null, s.target.name);
     }
     if (s.history && mode === "location")
       s.recent = [s.target, ...s.recent.filter((x) => !same(x, s.target))].slice(0, 10);
@@ -175,6 +242,12 @@
       m.revision === d.desired.revision &&
       Number.isSafeInteger(m.at) &&
       m.at > (d.ack?.at || 0) &&
+      (m.checked === undefined ||
+        (d.kind === "mac" &&
+          Number.isSafeInteger(m.checked) &&
+          m.checked > 0 &&
+          m.checked <= d.desired.check &&
+          ["match", "different", "unavailable"].includes(m.reading))) &&
       ["error", "preview", d.desired.mode === "location" ? "applied" : "real"].includes(m.state)
     );
   }
@@ -237,6 +310,11 @@
     same,
     savePlace,
     commit,
+    setFollowing,
+    addPeer,
+    retryPeer,
+    checkMac,
+    macReading,
     validSet,
     validAck,
     code,

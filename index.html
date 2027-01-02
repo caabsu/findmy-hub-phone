@@ -3,71 +3,75 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#f7f8fc" />
+    <meta name="theme-color" content="#faf9f6" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src blob:; connect-src 'self' blob: https://tiles.openfreemap.org https://ntfy.envs.net https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src blob:; font-src data:; connect-src 'self' blob: https://tiles.openfreemap.org https://ntfy.envs.net https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
+    <link rel="stylesheet" href="./static/vendor/geist.css" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" href="./static/icons/icon-192.png" />
     <link rel="stylesheet" href="./static/vendor/maplibre-gl.css" />
-    <link rel="stylesheet" href="./static/app.css?v=11" />
+    <link rel="stylesheet" href="./static/app.css?v=12" />
     <title>Find My Hub</title>
   </head>
   <body>
     <main>
-      <section id="mapPage" aria-label="Map">
+      <section id="mapPage" aria-label="Location">
+        <header class="mast">
+          <div class="wordmark"><i data-i="logo"></i>Hub</div>
+          <button id="find" class="round" data-action="search" aria-label="Search">
+            <i data-i="search"></i>
+          </button>
+          <button class="round" data-action="settings" aria-label="Settings">
+            <i data-i="settings"></i>
+          </button>
+        </header>
         <div id="canvas">
-          <div id="map" aria-label="Tap the map or drag the pin to pick a place"></div>
-          <div class="top">
-            <button id="find" data-action="search" aria-label="Search by name, address or coordinates">
-              <i data-i="search"></i>Search places or addresses
-            </button>
-            <button class="round" data-action="settings" aria-label="Settings">
-              <i data-i="settings"></i>
-            </button>
-          </div>
+          <div id="map" aria-label="Choose a point on the map"></div>
+          <span id="mapState" class="tag"></span>
+          <button id="expand" class="round glass" data-action="expand" aria-label="Expand map">
+            <i data-i="expand"></i>
+          </button>
           <div id="mapNotice" hidden>Offline map</div>
-          <div class="tools">
+          <div class="tools glass">
             <button data-action="plus" aria-label="Zoom in"><i data-i="plus"></i></button>
             <button data-action="minus" aria-label="Zoom out"><i data-i="minus"></i></button>
             <button data-action="center" aria-label="Center on pin"><i data-i="center"></i></button>
           </div>
-          <small id="credit">OpenFreeMap · © OpenMapTiles · © OpenStreetMap</small>
-        </div>
-        <div class="tray">
-          <div class="row selection">
+          <div class="selection">
             <div class="stretch">
               <h1 id="title"></h1>
               <button id="detail" class="muted" data-action="copy"></button>
             </div>
-            <button id="save" class="round" data-action="save" aria-label="Save place"></button>
+            <button id="save" class="round glass" data-action="save" aria-label="Save place"></button>
           </div>
-          <div id="shortcuts"></div>
-          <div id="controls"></div>
-          <div id="wide"></div>
+          <small id="credit">OpenFreeMap · © OpenMapTiles · © OpenStreetMap</small>
         </div>
+        <nav id="connections" aria-label="Devices"></nav>
+        <div class="preset-head">
+          <button data-action="places" class="section-link">Presets<i data-i="arrow"></i></button>
+          <button class="add" data-action="add"><i data-i="plus"></i>Add</button>
+        </div>
+        <div id="shortcuts" aria-label="Presets"></div>
+        <div id="controls"></div>
       </section>
       <section id="panel" hidden></section>
-      <nav aria-label="Main">
-        <button data-action="map" aria-current="page"><i data-i="map"></i>Map</button>
-        <button data-action="places"><i data-i="bookmark"></i>Places</button>
-        <button data-action="devices"><i data-i="devices"></i>Devices</button>
-      </nav>
     </main>
     <dialog id="sheet" aria-labelledby="sheetTitle"><div id="content"></div></dialog>
     <div id="toast" role="status" aria-live="polite"></div>
     <script src="./static/vendor/maplibre-gl.js"></script>
-    <script src="./config.js?v=11"></script>
+    <script src="./config.js?v=12"></script>
     <script src="./static/hub.js"></script>
     <script src="./static/sync.js"></script>
     <script src="./static/icons.js"></script>
     <script src="./static/styles.js"></script>
     <script src="./static/map.js"></script>
-    <script src="./static/app.js?v=11"></script>
+    <script src="./static/views.js"></script>
+    <script src="./static/app.js?v=12"></script>
   </body>
 </html>

@@ -1,17 +1,19 @@
-# Find My Hub
+# Hub
 
-This checkout contains the shared interface for the installed iPhone app and [the web version](https://caabsu.github.io/findmy-hub-phone/).
+This folder is shared by the installed iPhone app and [the hosted controller](https://caabsu.github.io/findmy-hub-phone/). The installed app can change its phone’s location. Safari can control linked devices and manage its own presets.
 
-The installed app can request a change on this device. Safari can save places and send changes to devices you explicitly link. It has no access to the phone’s system location controls.
+## Use Hub
 
-Open **Places** to save a street address, enter coordinates, or edit a favorite. **Settings → Work offline** pauses map downloads, address search and device syncing. Saved coordinates are still available. **Settings → Copy saved places** transfers only places. Keep that copy private.
+- Choose a preset or search. The map previews the selection. **Set location** applies it.
+- Use **Add** to save an address or coordinates. Pin a preset to put it first. The menu alongside it edits or deletes it.
+- Tap the device strip to see which devices are connected and which location each one last acknowledged. **Connected** means the device responded. **Verify** and **Check Mac** check the location separately.
+- A linked Mac follows when available. Turning off **Move with iPhone** requests a restore. **Set on iPhone only** leaves the Mac alone. A Mac can save a change before macOS uses it. Restarting may be necessary, including after a restore.
+- **Work offline** pauses device sync, address search, and map downloads. Saved places and typed coordinates still work. Resume syncing to send pending changes.
 
-A link code grants control of one device. Share it only with your own installed app or Mac helper. The old shared public channel is disabled. Existing saved places migrate on this browser. Old commands are never replayed.
+## Privacy and maintenance
 
-Run the checks with Node 22 or newer.
+Use a different private code for each device. A code grants location control. Keep it and local storage private. The link uses encrypted messages, including short-lived connection checks. The relay sees timing and message sizes. The installed app uses Apple Maps for address search. The web version sends explicit address searches to OpenStreetMap Nominatim.
 
-```sh
-node --test tests/*.test.cjs
-```
+The map uses MapLibre and styles adapted from [OpenFreeMap](https://openfreemap.org/), with OpenMapTiles and OpenStreetMap data. Online map requests reveal viewed areas to the map provider. The app bundles Geist under the [SIL Open Font License](static/vendor/Geist-OFL.txt).
 
-The map uses [MapLibre GL JS](https://maplibre.org/) and styles adapted from [OpenFreeMap](https://openfreemap.org/), with OpenMapTiles and OpenStreetMap data. The web address search uses OpenStreetMap Nominatim. Only visible map resources are cached. Online requests reveal the area being viewed to the map service. The installed app uses Apple Maps for address lookup. Neither version contacts the device message service until a device has been linked.
+Run `node --test tests/*.test.cjs` with Node 22 or newer. Update the cache version and the matching URLs in the HTML and service worker for each published build. The installed app must be rebuilt separately.

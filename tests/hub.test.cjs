@@ -101,3 +101,73 @@ test("legacy places migrate without replaying public commands or overwriting a f
   assert.equal(s.seq, 0);
   assert.equal(s.local.desired, undefined);
 });
+
+test("a new Mac follows the applied phone choice, never a preview, and reconnecting is idempotent", () => {
+  const s = state();
+  s.peers = [];
+  commit(s, "location", true);
+  s.local.ack = { token: s.local.desired.token, state: "applied" };
+  s.target = place({ name: "Not applied", lat: 23, lon: 12 });
+  const mac = { secret: Hub.code(), kind: "mac", name: "MacBook" };
+  assert.ok(Hub.addPeer(s, mac));
+  const peer = s.peers[0];
+  assert.ok(same(peer.desired, s.local.desired));
+  assert.equal(peer.label, "Zero");
+  assert.ok(!Hub.addPeer(s, mac));
+  assert.equal(s.peers.length, 1);
+  const old = structuredClone(peer.desired);
+  Hub.setFollowing(s, peer, false);
+  assert.equal(peer.desired.mode, "real");
+  assert.ok(peer.desired.revision > old.revision);
+  const reset = structuredClone(peer.desired);
+  Hub.setFollowing(s, peer, false);
+  assert.deepEqual(peer.desired, reset);
+  Hub.setFollowing(s, peer, true);
+  assert.ok(same(peer.desired, old));
+  const newer = peer.desired;
+  Hub.retryPeer(s, peer);
+  assert.ok(peer.desired.revision > newer.revision);
+  assert.ok(same(peer.desired, newer));
+  assert.notEqual(peer.desired.token, newer.token);
+});
+
+test("joining and re-enabling never disclose a phone-only or failed move", () => {
+  for (const scenario of ["private", "failed", "pending"]) {
+    const s = state();
+    s.peers = [];
+    commit(s, "location", true, scenario === "private");
+    if (scenario !== "pending")
+      s.local.ack = { token: s.local.desired.token, state: scenario === "failed" ? "error" : "applied" };
+    Hub.addPeer(s, { secret: Hub.code(), kind: "mac", name: "MacBook" });
+    const mac = s.peers[0];
+    assert.equal(mac.desired, undefined);
+    Hub.setFollowing(s, mac, false);
+    Hub.setFollowing(s, mac, true);
+    assert.equal(mac.desired, undefined);
+  }
+});
+
+test("check Mac requests a fresh verdict without changing the location revision", () => {
+  const s = state();
+  s.peers = [{ enabled: true, kind: "mac" }];
+  commit(s, "location", true);
+  const d = s.peers[0];
+  assert.throws(() => Hub.checkMac(s, d));
+  d.ack = { ...d.desired, type: "ack", state: "applied", at: Date.now() };
+  assert.equal(Hub.macReading(d), "saved");
+  const previous = structuredClone(d.desired);
+  Hub.checkMac(s, d);
+  assert.deepEqual(d.desired, { ...previous, check: 1 });
+  assert.equal(Hub.macReading(d), "checking");
+  const reply = { ...d.ack, at: d.ack.at + 1, checked: 1, reading: "match" };
+  assert.equal(validAck(d, { ...reply, checked: 2 }), false);
+  assert.ok(validAck(d, reply));
+  d.ack = reply;
+  assert.equal(Hub.macReading(d), "match");
+  assert.equal(Hub.macReading(d, d.ack.at + 300001), "earlier");
+  Hub.checkMac(s, d);
+  assert.equal(Hub.macReading(d), "checking");
+  commit(s, "location", true);
+  assert.equal(Hub.macReading(d), null);
+  assert.ok(!validAck(d, reply));
+});

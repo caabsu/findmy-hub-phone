@@ -2,8 +2,14 @@
 (() => {
   const shapes = {
     search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+    logo: '<path d="M12 21s-7.3-7.05-7.3-12A7.3 7.3 0 0 1 19.3 9C19.3 13.95 12 21 12 21Z" fill="currentColor" stroke-width="1.2"/><circle cx="12" cy="9" r="3" fill="var(--sand)" stroke="none"/><path d="M3 19c-2.6 2.6 3.8 4 9 4s11.6-1.4 9-4" stroke-width="1.55"/>',
     settings:
-      '<path d="m10 2-.6 2.2-2 .9-2.1-.9L2.9 8.3l1.7 1.6v4.2l-1.7 1.6 2.4 4.1 2.1-.9 2 .9.6 2.2h4l.6-2.2 2-.9 2.1.9 2.4-4.1-1.7-1.6V9.9l1.7-1.6-2.4-4.1-2.1.9-2-.9L14 2z"/><circle cx="12" cy="12" r="3.4"/>',
+      '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
+    expand: '<path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/>',
+    back: '<path d="m14 5-7 7 7 7"/>',
+    shrink: '<path d="M20 10h-6V4m0 6 7-7M4 14h6v6m0-6-7 7"/>',
+    signal:
+      '<path d="M2.5 8a15.3 15.3 0 0 1 19 0M6 12a10 10 0 0 1 12 0m-8 4a3.6 3.6 0 0 1 4 0"/><circle cx="12" cy="19" r=".8" fill="currentColor"/>',
     pin: '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/>',
     map: '<path d="m2.5 5.5 6-3 7 3 6-3v16l-6 3-7-3-6 3zM8.5 2.5v16m7-13v16"/>',
     home: '<path d="m3 10 9-8 9 8v9a2 2 0 0 1-2 2h-5v-7h-4v7H5a2 2 0 0 1-2-2Z"/>',

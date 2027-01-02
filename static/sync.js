@@ -20,7 +20,9 @@
       prepared: false,
       paired: false,
       integrated: false,
+      opened: Date.now(),
       reachable: new Set(),
+      presence: new Map(),
       errors: new Set(),
     };
     const keyFor = (secret) => {
@@ -42,8 +44,9 @@
       repaint();
       let error;
       try {
-        if (m.mode === "real") await invoke("restore");
-        else await invoke("move", { lat: m.lat, lon: m.lon });
+        const info =
+          m.mode === "real" ? await invoke("restore") : await invoke("move", { lat: m.lat, lon: m.lon });
+        runtime.route = m.mode === "real" ? false : (info?.route ?? true);
       } catch (e) {
         error = e.message || "Open Settings to finish setup.";
       }
@@ -93,7 +96,10 @@
         if (!res.ok) throw new Error("Delivery failed");
         const item = device(get(), id);
         // A restore can supersede a slow move while its POST is still in flight.
-        if (item?.desired?.token === msg.token && (!reply || item.ack?.at === msg.at))
+        if (
+          item?.desired?.token === msg.token &&
+          (reply ? item.ack?.at === msg.at : item.desired.check === msg.check)
+        )
           change((s) => {
             device(s, id).sentAt = Date.now();
           });
@@ -107,7 +113,8 @@
         clearTimeout(timer);
         requests.delete(id);
         repaint();
-        if (device(get(), id)?.desired?.token !== msg.token) void publishAll();
+        const current = device(get(), id)?.desired;
+        if (current?.token !== msg.token || (!reply && current?.check !== msg.check)) void publishAll();
       }
     }
     function publishAll() {
@@ -119,10 +126,66 @@
           void post(d.id, d.secret, msg, !!s.follower);
       }
     }
+    // Relay connectivity alone says nothing about the other device.
+    // Only a reply to this session's challenge can light the connection dot.
+    async function presence(d, reply = null) {
+      if (!connected()) return;
+      const id = d.id;
+      const slot = streams.get(id);
+      if (!slot || !runtime.reachable.has(id)) return;
+      const now = Date.now();
+      if (!reply) {
+        if (now - (slot.pingAt || 0) < 90000) return;
+        slot.pingAt = now;
+        slot.challenge = Hub.uuid();
+        if (!runtime.presence.has(id)) runtime.presence.set(id, { state: "checking", at: now });
+      }
+      try {
+        const c = await keyFor(d.secret);
+        const body = await c.seal({
+          v: 4,
+          type: reply ? "pong" : "ping",
+          token: reply || slot.challenge,
+          at: now,
+        });
+        if (!connected() || streams.get(id) !== slot) return;
+        await fetch(base + c.topic + (reply ? "-ack" : ""), {
+          method: "POST",
+          body,
+          signal: AbortSignal.timeout(10000),
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
+          headers: { Cache: "no" },
+        });
+      } catch {
+        // Presence is optional. Never block a location change on a probe.
+      }
+    }
+
+    function pulse() {
+      for (const d of get().peers) {
+        const p = runtime.presence.get(d.id);
+        if (p && p.state !== "off" && Date.now() - p.at > (p.state === "on" ? 112000 : 18000)) {
+          runtime.presence.set(d.id, { state: "off", at: Date.now() });
+          repaint();
+        }
+        void presence(d);
+      }
+    }
+
     function receive(id, items) {
       const d = device(get(), id);
       if (!connected() || !d || leaving) return;
+      const slot = streams.get(id);
       if (!get().follower) {
+        if (
+          slot?.challenge &&
+          items.some((m) => m.v === 4 && m.type === "pong" && m.token === slot.challenge)
+        ) {
+          slot.challenge = null;
+          runtime.presence.set(id, { state: "on", at: Date.now() });
+          repaint();
+        }
         const ack = items.filter((m) => validAck(d, m)).sort((a, b) => b.at - a.at)[0];
         if (ack)
           change((s) => {
@@ -130,6 +193,15 @@
           });
         return;
       }
+      const ping = items.find(
+        (m) =>
+          m.v === 4 &&
+          m.type === "ping" &&
+          typeof m.token === "string" &&
+          /^[a-f0-9-]{36}$/.test(m.token) &&
+          Math.abs(m.at - Date.now()) < 30000,
+      );
+      if (ping) void presence(d, ping.token);
       const m = items.filter(validSet).sort((a, b) => b.revision - a.revision)[0];
       if (m && m.revision > (d.desired?.revision || 0)) {
         refreshLocal = false;
@@ -174,6 +246,7 @@
             if (streams.get(d.id) === slot) {
               runtime.reachable.add(d.id);
               receive(d.id, [...retained, ...backlog]);
+              if (!follower) void presence(d);
               repaint();
             }
             backlog = [];
@@ -199,6 +272,8 @@
         };
         source.onerror = () => {
           runtime.reachable.delete(d.id);
+          runtime.presence.delete(d.id);
+          slot.pingAt = 0;
           if (source.readyState === EventSource.CLOSED) {
             close(d.id);
             delays.set("rx" + d.id, { at: Date.now() + 15000 });
@@ -216,6 +291,7 @@
       streams.get(id)?.source?.close();
       streams.delete(id);
       runtime.reachable.delete(id);
+      runtime.presence.delete(id);
     }
     function tick(expedite = false) {
       const s = get();
@@ -243,7 +319,7 @@
       busy = runtime.busy = true;
       repaint();
       try {
-        const { initial, ...info } = await invoke(action);
+        const { initial, link, ...info } = await invoke(action);
         Object.assign(runtime, info);
         if (Array.isArray(initial))
           change((s) => {
@@ -251,6 +327,18 @@
               if (!s.places.some((x) => x.name === p.name || Hub.same(x, p))) s.places.unshift(Hub.place(p));
             }
           });
+        if (link?.kind === "mac" && typeof link.id === "string") {
+          await channel(link.secret);
+          let added = false;
+          const ok = change((s) => {
+            added = Hub.addPeer(s, link);
+            if (added) s.privateMode = false;
+          });
+          if (ok) {
+            await invoke("linkSaved", { id: link.id });
+            if (added) alert("Mac linked. It will follow the places you set.");
+          }
+        }
         if (action === "prepare") {
           runtime.prepared = true;
           alert("Ready to change location");
@@ -285,16 +373,34 @@
         repaint();
       }
     }
+    async function readRoute() {
+      if (!transport || busy || document.hidden || !runtime.integrated) return;
+      try {
+        const route = await invoke("connection");
+        if (!busy && typeof route === "boolean" && runtime.route !== route) {
+          runtime.route = route;
+          repaint();
+        }
+      } catch {
+        /* wait for next refresh */
+      }
+    }
     function wake() {
       if (document.hidden) lastCheck = Date.now();
       else if (Date.now() - lastCheck > 30000) refreshLocal = true;
+      runtime.opened = Date.now();
       tick(true);
+      void readRoute();
       repaint();
     }
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
     window.addEventListener("offline", wake);
-    setInterval(() => tick(), 5000);
+    setInterval(() => {
+      tick();
+      if (connected()) pulse();
+      void readRoute();
+    }, 5000);
     return {
       tick,
       apply,

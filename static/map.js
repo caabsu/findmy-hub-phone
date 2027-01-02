@@ -62,7 +62,7 @@
       return { data: decode(data) };
     } catch (e) {
       if (old) return { data: decode(old.data) };
-      if (!abort.signal.aborted) notice("Map unavailable · Saved places still work");
+      if (!abort.signal.aborted) notice("Map offline");
       throw e;
     }
   }
@@ -94,10 +94,11 @@
         }),
       });
       view.touchZoomRotate.disableRotation();
+      view.setPadding({ top: 0, left: 0, right: 0, bottom: 56 });
       const el = document.createElement("div");
       el.className = "marker";
-      el.innerHTML = '<div class="target">' + icon("go") + "</div>";
-      pin = new gl.Marker({ element: el, anchor: "bottom", draggable: true })
+      el.innerHTML = '<div class="aura"></div><div class="target"></div>';
+      pin = new gl.Marker({ element: el, anchor: "center", draggable: true })
         .setLngLat([p.lon, p.lat])
         .addTo(view);
       const choose = (position) => {
@@ -106,7 +107,7 @@
       };
       pin.on("dragend", () => choose(pin.getLngLat()));
       view.on("click", (e) => choose(e.lngLat));
-      view.on("error", () => notice("Map unavailable · Saved places still work"));
+      view.on("error", () => notice("Map offline"));
       view.on("idle", () => {
         if (
           view.areTilesLoaded() &&
@@ -117,7 +118,7 @@
       });
       new ResizeObserver(() => view.resize()).observe(document.getElementById("map"));
     } catch {
-      notice("Map unavailable · Search or choose a place");
+      notice("Map offline");
     }
   }
   globalThis.HubMap = {
@@ -125,7 +126,14 @@
     layers,
     set: (p) => pin?.setLngLat([p.lon, p.lat]),
     resize: () => view?.resize(),
-    center: (p, zoom) => view?.resize().jumpTo({ center: [p.lon, p.lat], zoom: zoom || view.getZoom() }),
+    center: (p, zoom) =>
+      view
+        ?.resize()
+        .easeTo({
+          center: [p.lon, p.lat],
+          zoom: zoom || view.getZoom(),
+          duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 460,
+        }),
     zoomIn: () => view?.zoomIn(),
     zoomOut: () => view?.zoomOut(),
   };

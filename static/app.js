@@ -82,17 +82,15 @@
     $("panel").scrollTop = 0;
     $("mapPage").hidden = page !== "map";
     $("panel").hidden = page === "map";
-    for (const b of document.querySelectorAll("nav button")) {
-      if (b.dataset.action === name) b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
-    }
+    if (name !== "map" && $("mapPage").classList.contains("expanded")) expand(false);
+    document.body.dataset.page = name;
     render();
     requestAnimationFrame(() => HubMap.resize());
   }
   function layers() {
     const theme = state.theme === "auto" ? (media.matches ? "dark" : "light") : state.theme;
     document.documentElement.dataset.theme = theme;
-    document.querySelector("meta[name=theme-color]").content = theme === "dark" ? "#19202d" : "#fff";
+    document.querySelector("meta[name=theme-color]").content = theme === "dark" ? "#111110" : "#faf9f6";
     HubMap.layers(theme, state.privateMode);
   }
   function center(zoom) {
@@ -133,7 +131,16 @@
       return;
     }
     if (page !== "map" || dialog.open) navigate("map");
-    if (fly) requestAnimationFrame(() => center(15));
+    if (fly) {
+      $("title").animate?.(
+        [
+          { opacity: 0.2, transform: "translateY(4px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260 },
+      );
+      requestAnimationFrame(() => center(14));
+    }
   }
   let lastLookup = 0;
   async function lookup(query, pin, signal) {
@@ -195,7 +202,7 @@
       <button class="text" type="submit">Go</button></form>
       <div class="bar"><h3 id="resultLabel">Saved & recent</h3></div>
       <div class="group" id="matches" aria-live="polite"></div>
-      <p class="hint">You can also paste a map link or a pair of coordinates.${native ? "" : " Address results © OpenStreetMap contributors."}</p>`,
+      <p class="hint">Map links and coordinates work too.${native ? "" : " Address results © OpenStreetMap contributors."}</p>`,
       forEdit ? "backEdit" : "close",
     );
     function localResults() {
@@ -273,15 +280,15 @@
     const selected = point(draft);
     sheet(
       "edit",
-      editId ? "Edit place" : "New place",
+      editId ? "Edit preset" : "New preset",
       `<form id="editor">
       <div class="group"><button type="button" class="item result" data-action="findAddress">${badge("search")}
         ${item(selected ? draft.address || coords(draft) : "Search for an address", selected ? "Change address" : "Or paste coordinates")}${icon("arrow")}</button></div>
-      ${selected ? "" : text("usePin", "Use the pin on the map")}
+      ${selected ? "" : text("usePin", "Use map pin")}
       <label class="caption" for="nickname">Name</label>
-      <div class="field"><input id="nickname" value="${esc(draft.name)}" placeholder="Home, work, a favorite spot…" maxlength="80" autocomplete="off"></div>
+      <div class="field"><input id="nickname" value="${esc(draft.name)}" placeholder="Home, office, café" maxlength="80" autocomplete="off"></div>
       <div class="choices spaced">${Hub.icons.map((i) => `<button type="button" data-action="glyph" aria-label="${i}" data-id="${i}" class="${draft.icon === i ? "picked" : ""}">${icon(i)}</button>`).join("")}</div>
-      <div class="group">${setting("favorite", "Pin to map shortcuts", "Show first in Places", draft.favorite)}</div>
+      <div class="group">${setting("favorite", "Pin preset", "Show first", draft.favorite)}</div>
       <button type="submit" class="primary">${editId ? "Save changes" : "Save place"}</button>
       ${editId ? '<button type="button" class="text danger spaced" data-action="delete">Delete place</button>' : ""}</form>`,
     );
@@ -328,17 +335,13 @@
     if (local && !native) return ["Install the iPhone app", ""];
     if (local && engine.runtime.busy) return ["Connecting…", ""];
     if (local && !engine.runtime.paired) return ["Set up this device", ""];
+    if (!local && !d.enabled && (!m || ack?.state === "real")) return ["Following off", ""];
+    if (!local && state.privateMode) return [ack ? "Sync paused" : "Saved · Sync paused", ""];
+    if (!local && !navigator.onLine && !ack) return ["Saved · Waiting for internet", ""];
     if (!m) {
       if (d === state.follower) return [state.privateMode ? "Paused" : "Waiting for a location", ""];
       if (local) return [engine.runtime.prepared ? "Ready" : "Check connection", ""];
-      return [
-        state.privateMode
-          ? "Paused"
-          : d.kind === "mac"
-            ? "Experimental · Mac approval needed"
-            : "No changes sent",
-        "",
-      ];
+      return [state.privateMode ? "Paused" : "Waiting for your next place", ""];
     }
     if (ack?.state === "error") return [clean(ack.error, 220) || "Couldn’t update. Try again.", "error"];
     if (ack?.state === "preview") return ["Test only · Location unchanged", ""];
@@ -346,6 +349,25 @@
     if (ack) {
       const age = Math.floor((Date.now() - ack.at) / 60000);
       const label = ack.state === "real" ? "Real location" : d.label || "Location set";
+      if (d.kind === "mac") {
+        if (ack.state === "real") return ["Restore saved · May need restart", ""];
+        switch (Hub.macReading(d)) {
+          case "match":
+            return [label + " · Verified", "good"];
+          case "earlier":
+            return ["Matched " + (age >= 60 ? Math.floor(age / 60) + "h" : age + "m") + " ago", ""];
+          case "checking":
+            return ["Checking Mac…", ""];
+          case "waiting":
+            return ["Waiting for Mac", ""];
+          case "different":
+            return ["Location differs · Try restarting Mac", "error"];
+          case "unavailable":
+            return ["Couldn’t check · Allow location on Mac", ""];
+          default:
+            return ["Saved · May need a restart", ""];
+        }
+      }
       if (local && d.checkedToken === m.token && Date.now() - d.checkedAt < 300000)
         return [label + " · Verified", "good"];
       if (age >= 5 && !local)
@@ -368,51 +390,17 @@
   function devices() {
     return [...(native ? [state.local] : []), ...state.peers];
   }
-  const deviceName = (d) => (d === state.local ? "This device" : d.name);
-  function summary() {
-    const selected = devices().filter((d) => d.enabled);
-    if (state.follower) {
-      const [label, tone] = status(state.follower);
-      return `<button class="device-summary" data-action="devices">${icon("devices")}Following phone<span class="muted ${tone}">${esc(label)}</span>${icon("arrow")}</button>
-        <button class="secondary" data-action="leave">Stop following</button>`;
-    }
-    const [label, tone] =
-      selected.length === 1
-        ? status(selected[0])
-        : selected.length
-          ? [
-              selected.filter((d) => d.ack && ["applied", "real"].includes(d.ack.state)).length +
-                " confirmed",
-              "",
-            ]
-          : [native ? "Choose devices" : "Set up a device", ""];
-    const title =
-      selected.length === 1
-        ? deviceName(selected[0])
-        : selected.length
-          ? selected.length + " devices"
-          : "Devices";
-    const primary = !selected.length
-      ? devices().length
-        ? "devices"
-        : "link"
-      : native && state.local.enabled && !engine.runtime.paired
-        ? "settings"
-        : "move";
-    const restore = selected.length && (native || devices().some((d) => d.desired));
-    const route =
-      selected.length === 1 && selected[0] === state.local && !engine.runtime.prepared && !state.local.ack
-        ? "settings"
-        : "devices";
-    return `<button class="device-summary" data-action="${route}">${icon(selected.length === 1 ? selected[0].kind || "phone" : "devices")}<span class="ellipsis">${esc(title)}</span>
-      <span class="muted ${tone}">${esc(label)}</span>${icon("arrow")}</button>
-      <div class="split"><button class="primary" data-action="${primary}" ${engine.runtime.busy ? "disabled" : ""}>${icon(primary === "move" ? "go" : "plus")}
-        ${primary === "link" ? "Link a device" : primary === "devices" ? "Choose devices" : primary === "settings" ? "Set up this device" : "Set location"}</button>
-        ${restore ? round("restore", "undo", "Restore real location") : ""}</div>`;
+  function expand(open = !$("mapPage").classList.contains("expanded")) {
+    $("mapPage").classList.toggle("expanded", open);
+    $("expand").innerHTML = icon(open ? "shrink" : "expand");
+    $("expand").setAttribute("aria-label", open ? "Collapse map" : "Expand map");
+    requestAnimationFrame(() => center());
   }
   function placesPanel() {
-    return `<div class="head"><h1>Places</h1>${round("add", "plus", "Add a place")}</div>
-      <button class="field muted" data-action="add">${icon("search")}Save an address</button>
+    return (
+      HubViews.top("Presets", round("add", "plus", "Add preset")) +
+      `
+      <button class="field muted" data-action="search">${icon("search")}Search places</button>
       <div class="bar"><h3>Saved places</h3><small>${state.places.length}</small></div>
       <div class="group">${
         sorted()
@@ -425,86 +413,48 @@
         <div class="group">${state.recent.map((p, i) => row({ ...p, icon: "clock" }, "recent", i)).join("")}</div>`
           : ""
       }
-      <p class="hint">Tap a place to see it on the map. Pin your favorites for quick access.</p>`;
+`
+    );
   }
   function verifyButton(d) {
     if (!native || !d.desired || !["real", "applied"].includes(d.ack?.state)) return "";
-    return '<button class="secondary spaced" data-action="verify">Verify this location</button><p class="hint spaced">Checks what this device reports. The reading stays here.</p>';
+    return '<button class="small-action" data-action="verify">Verify</button>';
   }
   function devicePanel() {
-    const list = devices();
-    const f = state.follower;
-    const busy = engine.runtime.busy;
-    const top = `<div class="head"><h1>Devices</h1>${round("settings", "settings", "Settings")}</div>`;
-    if (f)
-      return (
-        top +
-        `<div class="group"><div class="item">${badge("phone")}${item("Following another phone", status(f)[0], "wrap")}</div></div>
-      <p>Keep Hub open to receive changes. After locking this device, reopen Hub to check for updates.</p>
-      ${f.ack?.state === "error" ? text("retry", "Try again") : verifyButton(f)}
-      <button class="secondary spaced" data-action="leave" ${busy ? "disabled" : ""}>Stop following & restore</button>`
-      );
-    return (
-      top +
-      `<div class="bar"><h3>Move together</h3>${list.length > 1 ? text("all", list.every((d) => d.enabled) ? "Clear all" : "Select all") : ""}</div>
-      <div class="group">${
-        list
-          .map((d) => {
-            const [label, tone] = status(d);
-            return `<div class="row"><label class="item">${badge(d.kind || "phone")}${item(deviceName(d), label, tone + " wrap")}
-          <input type="checkbox" aria-label="Include ${esc(deviceName(d))}" data-device="${d.id || "local"}" ${d.enabled ? "checked" : ""}></label>
-          ${round(d === state.local ? "settings" : "peer", "more", "Manage " + deviceName(d), d.id)}</div>`;
-          })
-          .join("") ||
-        '<p class="empty">Use the installed app to change this phone’s location. You can control a linked device from this page.</p>'
-      }</div>
-      ${
-        list.length
-          ? `<p class="hint">Setting a new location restores any device you leave out. Restore affects only selected devices.</p>
-        <button class="secondary spaced" data-action="restore" ${busy || !list.some((d) => d.enabled) ? "disabled" : ""}>${icon("undo")}Restore real location</button>`
-          : ""
-      }
-      ${verifyButton(state.local)}
-      ${native && state.peers.length ? `<button class="secondary spaced" data-action="only" ${busy ? "disabled" : ""}>Set only this device</button><p class="hint spaced">Use the map pin here without changing any other device.</p>` : ""}
-      <button class="primary spaced" data-action="link">${icon("plus")}Link a device</button>
-      ${native && !state.peers.length ? '<button class="secondary spaced" data-action="follow">Follow another phone</button>' : ""}
-      <div class="bar"><h3>Other devices</h3></div><p>Apple Watch and AirPods can report their own locations. Hub can’t move them. Mac support is experimental.</p>`
-    );
+    return HubViews.devicePanel(state, engine.runtime, devices(), status, verifyButton, native);
   }
+  const paint = (id, html) => {
+    const target = $(id);
+    if (target.rendered === html) return;
+    target.innerHTML = html;
+    target.rendered = html;
+  };
   function render() {
     if (!engine) return;
     const p = state.target,
-      favorite = saved(p);
-    $("title").textContent = p.name;
+      favorite = saved(p),
+      list = devices(),
+      r = engine.runtime;
+    const d = state.follower || state.local;
+    const active = d.desired?.mode === "location" && d.ack?.state === "applied" && same(p, d.desired);
+    const verified = active && d.checkedToken === d.desired.token && Date.now() - d.checkedAt < 300000;
+    const current = active && r.route !== false && !r.busy;
+    const caption = r.busy ? "Connecting" : current ? (verified ? "Verified" : "In use") : "Preview";
+    paint("mapState", '<i class="dot ' + (current ? "on" : r.busy ? "wait" : "idle") + '"></i>' + caption);
+    $("mapState").classList.toggle("active", !!current);
+    if ($("title").textContent !== p.name) $("title").textContent = p.name;
     $("detail").textContent = address(p);
     $("detail").title = "Copy " + coords(p);
     $("detail").setAttribute("aria-label", address(p) + ". Copy coordinates");
-    $("save").innerHTML = icon(favorite ? "saved" : "bookmark");
-    $("save").setAttribute("aria-label", favorite ? "Edit saved place" : "Save place");
-    $("shortcuts").innerHTML =
-      sorted()
-        .filter((x) => x.favorite)
-        .map(
-          (x) =>
-            `<button class="chip ${same(x, p) ? "current" : ""}" data-action="choose" data-id="${x.id}">${icon(x.icon)}<span class="ellipsis">${esc(x.name)}</span></button>`,
-        )
-        .join("") +
-      '<button class="chip" data-action="add">' +
-      icon("plus") +
-      "Add place</button>";
-    $("controls").innerHTML = summary();
-    $("wide").innerHTML =
-      '<div class="bar"><h3>Saved places</h3>' +
-      text("places", "See all") +
-      '</div><div class="group">' +
-      (sorted()
-        .slice(0, 5)
-        .map((p) => row(p))
-        .join("") || '<p class="empty">Save an address to use it offline.</p>') +
-      "</div>";
+    paint("save", icon(favorite ? "saved" : "bookmark"));
+    $("save").setAttribute("aria-label", favorite ? "Edit preset" : "Save preset");
+    $("mapPage").dataset.count = String(Math.max(2, state.places.length));
+    paint("shortcuts", HubViews.presets(sorted(), p));
+    paint("connections", HubViews.connections(state, r, list));
+    paint("controls", HubViews.controls(state, r, list, native));
     HubMap.set(p);
-    if (page === "places") $("panel").innerHTML = placesPanel();
-    if (page === "devices") $("panel").innerHTML = devicePanel();
+    if (page === "places") paint("panel", placesPanel());
+    if (page === "devices") paint("panel", devicePanel());
   }
   function settings() {
     const r = engine.runtime;
@@ -515,24 +465,24 @@
       <div class="bar"><h3>This device</h3></div>
       ${
         native
-          ? `<div class="group"><div class="item">${badge("phone")}${item(r.prepared ? "Connection checked" : r.paired ? "Paired" : "Pairing needed", r.integrated ? "Built-in local connection" : "Connect your local VPN first", "wrap")}</div></div>
-      <p>${r.paired ? "Unlock this device and tap Check connection. Allow the local connection if asked. Initial setup may need internet." : "Connect this device to your Mac once and run the Hub installer. Keep it unlocked and approve pairing."}</p>
+          ? `<div class="group"><div class="item">${badge("phone")}${item(r.prepared ? "Connection checked" : r.paired ? "Paired" : "Pairing needed", r.integrated ? "Local connection" : "Connect your local VPN first", "wrap")}</div></div>
+      <p>${r.paired ? "Allow the local connection if asked." : "Install from your Mac to pair."}</p>
       <button class="secondary spaced" data-action="prepare" ${r.busy ? "disabled" : ""}>Check connection</button>
       <button class="secondary spaced" data-action="realLocal" ${r.busy ? "disabled" : ""}>Restore this device</button>`
-          : "<p>Safari can save places and control linked devices. Changing this phone’s location requires the installed iPhone app.</p>"
+          : "<p>Install Hub to change this iPhone’s location.</p>"
       }
       <div class="bar"><h3>Appearance</h3></div>
       <div class="segment">${["auto", "light", "dark"].map((v, i) => `<button data-action="theme" data-id="${v}" aria-pressed="${state.theme === v}">${["Automatic", "Light", "Dark"][i]}</button>`).join("")}</div>
       <div class="bar"><h3>Privacy</h3></div>
       <div class="group">
-      ${setting("privateMode", "Work offline", "Pause device syncing, online maps and address search. Saved places and coordinates still work.", state.privateMode)}
-      ${setting("history", "Remember recent places", "Keep the last ten locations on this device. Turning this off clears them.", state.history)}</div>
+      ${setting("privateMode", "Work offline", "Pause syncing and online maps.", state.privateMode)}
+      ${setting("history", "Remember recent places", "Keep the last 10 on this device.", state.history)}</div>
       <div class="bar"><h3>Places</h3></div>
       <div class="group">
         <button class="item" data-action="add">${badge("plus")}${item("Add a place", "Save an address or the current pin")}${icon("arrow")}</button>
         <button class="item" data-action="backup">${item("Copy saved places", "Transfer to another device")}${icon("copy")}</button>
         <button class="item" data-action="import">${item("Import places", "Paste a copy from another device")}${icon("arrow")}</button>
-      </div><p class="hint">Location changes affect other apps on your device. Check Maps to verify. Find My may show a different or older location.</p>`,
+      </div><p class="hint">Find My may show another location.</p>`,
     );
   }
   async function copy(value, message) {
@@ -566,6 +516,8 @@
       "peer",
       d.name,
       `<p>${esc(status(d)[0])}</p>
+      ${d.kind === "mac" ? "<p class='hint'>Follows while awake and signed in. macOS may need a restart after a change or restore. Check compares one Mac reading with your choice. Only the result returns to this phone.</p>" : ""}
+      ${d.desired && !d.ack?.state?.match(/^(real|applied)$/) ? text("resend", "Send again", id) : ""}
       <label class="caption" for="deviceName">Device name</label><div class="field"><input id="deviceName" maxlength="40" value="${esc(d.name)}"></div>
       <button class="primary spaced" data-action="rename" data-id="${id}">Save name</button>
       <button class="secondary spaced" data-action="copyPeer" data-id="${id}">Copy private code</button>
@@ -593,6 +545,7 @@
   }
   const actions = {
     map: () => navigate("map"),
+    expand: () => expand(),
     places: () => navigate("places"),
     devices: () => navigate("devices"),
     settings,
@@ -671,6 +624,8 @@
               : "Couldn’t verify yet. Check Maps or try again.",
         );
       } finally {
+        button.disabled = false;
+        button.textContent = "Verify";
         render();
       }
     },
@@ -685,14 +640,40 @@
         b.textContent = "Check connection";
       }
     },
-    all: () =>
-      change((s) => {
-        const list = [...(native ? [s.local] : []), ...s.peers],
-          enable = !list.every((d) => d.enabled);
-        list.forEach((d) => {
-          d.enabled = enable;
-        });
-      }),
+    resumeSync: () => {
+      if (
+        change((s) => {
+          s.privateMode = false;
+        })
+      ) {
+        layers();
+        engine.tick(true);
+      }
+    },
+    checkMac: (id) => {
+      if (
+        change((s) =>
+          Hub.checkMac(
+            s,
+            s.peers.find((d) => d.id === id),
+          ),
+        )
+      )
+        engine.tick(true);
+    },
+    resend: (id) => {
+      if (
+        change((s) =>
+          Hub.retryPeer(
+            s,
+            s.peers.find((d) => d.id === id),
+          ),
+        )
+      ) {
+        close();
+        engine.tick(true);
+      }
+    },
     link,
     peer,
     kind: (id) => {
@@ -702,7 +683,7 @@
       $("deviceName").value = { phone: "iPhone", tablet: "iPad", mac: "MacBook" }[id];
       $("linkHelp").textContent =
         id === "mac"
-          ? "Enter this code in the Mac helper. macOS may ask for approval."
+          ? "Use the one-time Mac setup to link automatically, or enter this code in the Mac helper."
           : "On the other device, open Hub → Devices → Follow another phone and paste this code.";
     },
     copyKey: () => copy(code, "Private code copied"),
@@ -713,10 +694,10 @@
       const secret = code;
       await Hub.channel(secret);
       if (modal !== "link" || secret !== code) return;
-      if (change((s) => s.peers.push({ id: Hub.uuid(), secret, name, kind, enabled: true }))) {
+      if (change((s) => Hub.addPeer(s, { secret, name, kind }))) {
         close();
         engine.tick(true);
-        toast("Added. Waiting for the first change.");
+        toast(state.privateMode ? "Added. Resume syncing when ready." : "Added. Following this phone.");
       }
     },
     rename: (id) => {
@@ -826,6 +807,14 @@
     draft = { ...draft, lat: p.lat, lon: p.lon, address: address(p), name: draft.name || p.name };
     editor();
   }
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || dialog.open) return;
+    if (page !== "map") navigate("map");
+    else expand(false);
+  });
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) close();
+  });
   dialog.oncancel = (e) => {
     e.preventDefault();
     close();
@@ -860,9 +849,19 @@
         engine.tick(true);
       }
     } else if (device)
-      change((s) => {
-        (device === "local" ? s.local : s.peers.find((d) => d.id === device)).enabled = checked;
-      });
+      if (
+        change((s) => {
+          if (device === "local") s.local.enabled = checked;
+          else
+            Hub.setFollowing(
+              s,
+              s.peers.find((d) => d.id === device),
+              checked,
+            );
+        })
+      )
+        engine.tick(true);
+      else e.target.checked = !checked;
   });
   window.addEventListener("storage", (e) => {
     if (e.key === Hub.key && e.newValue) {
@@ -875,7 +874,10 @@
   initMap();
   render();
   if (!localStorage.getItem(Hub.key)) change(() => {});
-  void engine.start();
+  const startedOffline = state.privateMode;
+  void engine.start().then(() => {
+    if (startedOffline !== state.privateMode) layers();
+  });
   if (!native && "serviceWorker" in navigator)
     navigator.serviceWorker.register("./sw.js").catch(() => toast("Open online once to enable offline use."));
 })();
