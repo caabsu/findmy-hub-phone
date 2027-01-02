@@ -33,50 +33,124 @@
     const connected = () => !get().privateMode && navigator.onLine && !document.hidden;
     const device = (s, id) => (s.follower?.id === id ? s.follower : s.peers.find((p) => p.id === id));
 
-    // Local work never depends on a publish, an external address lookup or a map tile.
+    // Watch only the persisted local command. A preview or a relay outage
+    // cannot change it. Never queue timer work behind a slower operation.
+    const health = { token: null, due: 0, failures: 0, generation: 0 };
+    let reading = false,
+      routeCheck = false,
+      awake = false;
+    const current = () => local(get()).desired;
+    function setAwake() {
+      const active = !!(get().stayAwake && current()?.mode === "location" && !document.hidden);
+      if (!transport || active === awake) return;
+      awake = active;
+      void invoke("awake", { active }).catch(() => {
+        awake = !active;
+      });
+    }
+    function schedule(m, failed) {
+      health.token = m.token;
+      health.failures = failed ? health.failures + 1 : 0;
+      const delay = failed ? Math.min(30, 2 ** Math.min(5, health.failures)) : 20;
+      health.due = Date.now() + delay * 1000;
+      runtime.recovering = failed;
+    }
+    async function checkFix(m, generation) {
+      if (reading || document.hidden || !runtime.canCheck) return;
+      reading = true;
+      try {
+        const status = await invoke("sample", { lat: m.lat, lon: m.lon });
+        if (generation !== health.generation || current()?.token !== m.token || document.hidden) return;
+        runtime.verified = status === "verified" ? { token: m.token, at: Date.now() } : null;
+        if (status === "different") {
+          runtime.recovering = true;
+          runtime.route = false;
+          health.due = Date.now();
+          void apply();
+        }
+        repaint();
+      } catch {
+        // A missing reading alone is inconclusive. The next renewal still runs.
+      } finally {
+        reading = false;
+      }
+    }
+
+    // Local work never waits for the Mac, an address lookup or a map tile.
     async function apply(recheck = false) {
-      if (!transport || busy || leaving) return;
+      if (!transport || busy || leaving || document.hidden) return;
       const d = local(get()),
         m = d.desired;
-      if (!m || (d.ack && !(recheck && m.mode === "location" && d.ack.state === "applied"))) return;
-      busy = runtime.busy = true;
+      if (!m || !validSet(m)) return;
+      const prior = d.ack?.token === m.token ? d.ack : null;
+      if (m.mode === "real" && prior?.state === "real") return;
+      if (health.token !== m.token) {
+        health.failures = 0;
+        runtime.verified = null;
+        runtime.recovering = false;
+      }
+      if (prior && !recheck && health.token === m.token && Date.now() < health.due) return;
+      const renewal = prior?.state === "applied" && !recheck && !runtime.recovering;
+      const generation = ++health.generation;
+      busy = true;
+      runtime.busy = !prior || recheck;
       activeToken = m.token;
-      repaint();
+      setAwake();
+      if (!renewal) repaint();
       let error;
       try {
+        const discovery = !get().privateMode && navigator.onLine;
         const info =
-          m.mode === "real" ? await invoke("restore") : await invoke("move", { lat: m.lat, lon: m.lon });
-        runtime.route = m.mode === "real" ? false : (info?.route ?? true);
+          m.mode === "real"
+            ? await invoke("restore", { discovery })
+            : await invoke("move", { lat: m.lat, lon: m.lon, renewal, discovery });
+        if (m.mode === "location" && info?.route === false) throw Error("Local connection interrupted.");
+        runtime.route = m.mode === "location";
       } catch (e) {
-        error = e.message || "Open Settings to finish setup.";
+        error = e.message || "Couldn’t reach this iPhone.";
+        runtime.route = false;
+        runtime.verified = null;
       }
       try {
-        if (local(get()).desired?.token === m.token) {
-          const saved = change((s) => {
+        if (current()?.token !== m.token) return;
+        schedule(m, !!error);
+        runtime.prepared = !error;
+        const state = error ? "error" : m.mode === "real" ? "real" : "applied";
+        // An ordinary heartbeat creates no disk writes, peer updates or alerts.
+        const unchanged = prior?.state === state && prior.error === (error || null);
+        const saved =
+          unchanged ||
+          change((s) => {
             const item = local(s);
             item.ack = {
               v: 4,
               type: "ack",
               revision: m.revision,
               token: m.token,
-              state: error ? "error" : m.mode === "real" ? "real" : "applied",
+              state,
               error: error || null,
               at: Math.max(Date.now(), (item.ack?.at || 0) + 1),
             };
+            if (error) item.checkedToken = null;
             item.sentAt = 0;
           });
-          runtime.prepared = !error;
-          if (saved && (!recheck || error))
-            alert(error || (m.mode === "real" ? "Restored real location" : "Location set on this device"));
-        }
+        if (!saved) schedule(m, true);
+        if (saved && !prior)
+          alert(
+            error
+              ? error + " Retrying automatically."
+              : m.mode === "real"
+                ? "Restored real location"
+                : "Location set on this device",
+          );
+        if (!error && m.mode === "location") void checkFix(m, generation);
       } finally {
         busy = runtime.busy = false;
-        repaint();
-        if (local(get()).desired?.token !== activeToken) void apply();
+        if (!renewal || error) repaint();
+        if (current()?.token !== activeToken) void apply();
         void publishAll();
       }
     }
-
     async function post(id, secret, msg, reply) {
       if (requests.has(id) || (delays.get(id)?.at || 0) > Date.now()) return;
       const controller = new AbortController();
@@ -295,6 +369,7 @@
     }
     function tick(expedite = false) {
       const s = get();
+      setAwake();
       const devices = connected() && !leaving ? (s.follower ? [s.follower] : s.peers) : [];
       for (const id of new Set([...streams.keys(), ...requests.keys()])) {
         if (!devices.some((d) => d.id === id)) {
@@ -307,7 +382,7 @@
         if (!streams.has(d.id) && !(delays.get("rx" + d.id)?.at > Date.now())) void listen(d, !!s.follower);
       }
       if (!document.hidden) {
-        if (refreshLocal && !s.follower) {
+        if (!busy && refreshLocal && !s.follower) {
           refreshLocal = false;
           void apply(true);
         } else if (!s.follower || runtime.reachable.has(s.follower.id)) void apply();
@@ -340,6 +415,7 @@
           }
         }
         if (action === "prepare") {
+          health.due = 0;
           runtime.prepared = true;
           alert("Ready to change location");
         }
@@ -374,33 +450,57 @@
       }
     }
     async function readRoute() {
-      if (!transport || busy || document.hidden || !runtime.integrated) return;
+      if (!transport || busy || document.hidden || !runtime.integrated || routeCheck) return;
+      const generation = health.generation;
+      routeCheck = true;
       try {
         const route = await invoke("connection");
-        if (!busy && typeof route === "boolean" && runtime.route !== route) {
+        if (
+          !busy &&
+          generation === health.generation &&
+          typeof route === "boolean" &&
+          runtime.route !== route
+        ) {
           runtime.route = route;
+          if (!route && current()?.mode === "location" && !runtime.recovering) {
+            runtime.recovering = true;
+            runtime.verified = null;
+            health.due = 0;
+            if (!get().follower) void apply();
+          }
           repaint();
         }
       } catch {
         /* wait for next refresh */
+      } finally {
+        routeCheck = false;
       }
     }
     function wake() {
       if (document.hidden) lastCheck = Date.now();
-      else if (Date.now() - lastCheck > 30000) refreshLocal = true;
+      else if (Date.now() - lastCheck > 3000) {
+        refreshLocal = true;
+        lastCheck = Date.now();
+      }
       runtime.opened = Date.now();
       tick(true);
       void readRoute();
       repaint();
     }
     document.addEventListener("visibilitychange", wake);
-    window.addEventListener("online", wake);
-    window.addEventListener("offline", wake);
+    window.addEventListener("online", () => {
+      tick(true);
+      repaint();
+    });
+    window.addEventListener("offline", () => {
+      tick(true);
+      repaint();
+    });
     setInterval(() => {
       tick();
       if (connected()) pulse();
       void readRoute();
-    }, 5000);
+    }, 2000);
     return {
       tick,
       apply,

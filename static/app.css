@@ -25,8 +25,8 @@
   --arrow: #ffd0b8;
   --sun: linear-gradient(143deg, #ffe2bd 4%, #f1ac94 73%, #dda09e);
   --g: clamp(16px, 5.1vw, 26px);
-  --top: env(safe-area-inset-top, 0px);
-  --bottom: env(safe-area-inset-bottom, 0px);
+  --top: max(env(safe-area-inset-top, 0px), var(--device-top, 0px));
+  --bottom: max(env(safe-area-inset-bottom, 0px), var(--device-bottom, 0px));
   --footer-inset: max(15px, calc(var(--bottom) + 6px));
   font:
     15px/1.35 Geist,
@@ -54,8 +54,8 @@
   --accent: #f6bda5;
   --error: #ffa891;
   --sprout: #a5cdb7;
-  --peach: #e8906f25;
-  --dusk: #ae7a9e1f;
+  --peach: #f3a07b3b;
+  --dusk: #bc83b136;
   --pearl: #ffffff12;
   --frost: #ffffff08;
   --edge: #ffefe036;
@@ -89,8 +89,8 @@ form {
 body {
   overscroll-behavior: none;
   background:
-    radial-gradient(ellipse 92% 43% at 80% -6%, var(--peach), transparent),
-    radial-gradient(ellipse 88% 46% at 11% 0%, var(--dusk), transparent);
+    radial-gradient(ellipse 84% 36% at 89% 1%, var(--peach), transparent),
+    radial-gradient(ellipse 88% 38% at 22% 0%, var(--dusk), transparent);
   letter-spacing: -0.02em;
 }
 body:after {
@@ -358,7 +358,7 @@ p:empty,
   overflow: hidden;
 }
 .mast {
-  padding: 13px 0 17px;
+  padding: clamp(5px, calc(17px - var(--top) * 0.19), 13px) 1px 15px;
   gap: 9px;
 }
 .wordmark {
@@ -550,8 +550,8 @@ p:empty,
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 92% 85% at 82% -17%, #ffaf8252, transparent),
-    linear-gradient(100deg, #945c891f, transparent 55%);
+    radial-gradient(ellipse 65% 82% at 82% -12%, #ffc89965, transparent),
+    linear-gradient(117deg, #ad79b32b, #db7e6412 60%, transparent);
 }
 .tag,
 #mapNotice {
@@ -1359,6 +1359,12 @@ button.field {
     padding: 17px 24px 26px;
   }
 }
+@media (orientation: landscape) {
+  main {
+    padding-left: max(var(--device-left, 0px), env(safe-area-inset-left, 0px));
+    padding-right: max(var(--device-right, 0px), env(safe-area-inset-right, 0px));
+  }
+}
 @media (min-width: 860px) and (min-height: 506px) {
   #mapPage,
   #mapPage.expanded {
@@ -1458,5 +1464,57 @@ button.field {
   }
   #controls {
     padding-top: 7px;
+  }
+}
+
+/* Large edge-to-edge phones. The top inset already includes the island. */
+@media (min-width: 425px) and (max-width: 480px) and (min-height: 890px) {
+  :root {
+    --g: 21px;
+  }
+  .mast {
+    padding-bottom: 17px;
+  }
+  .wordmark {
+    font-size: 30px;
+    gap: 9px;
+  }
+  .wordmark svg {
+    width: 34px;
+    height: 34px;
+  }
+  .actions .round {
+    height: 44px;
+    width: 47px;
+  }
+  #canvas {
+    border-radius: 32px;
+  }
+  #connections {
+    margin-top: 16px;
+  }
+  .device-strip {
+    padding: 13px 18px;
+  }
+  .device-mini strong {
+    font-size: 14px;
+  }
+  .device-mini small {
+    font-size: 12px;
+  }
+  .preset-head {
+    padding: 11px 1px 9px;
+  }
+  .preset {
+    min-height: 71px;
+  }
+  .preset .copy strong {
+    font-size: 16px;
+  }
+  .preset .copy small {
+    font-size: 13px;
+  }
+  #mapPage[data-count="3"] {
+    --mapHeight: 37%;
   }
 }

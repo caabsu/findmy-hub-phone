@@ -18,6 +18,7 @@
     if (d === s.local || d === s.follower) {
       if (r.busy) return ["Checking", "wait"];
       if (!r.paired) return ["Set up", "off"];
+      if (r.recovering) return ["Reconnecting", "wait"];
       if (d.ack?.state === "error" || (r.route === false && d.desired?.mode === "location"))
         return ["Disconnected", "off"];
       if (r.route === true || (r.route == null && r.prepared && d.ack?.state !== "real"))

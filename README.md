@@ -8,6 +8,8 @@ This folder is shared by the installed iPhone app and [the hosted controller](ht
 - Use **Add** to save an address or coordinates. Pick a picture to recognize it quickly. Pin a preset to put it first. The menu alongside it edits or deletes it.
 - Tap the device strip to see which devices are connected and which location each one last acknowledged. **Connected** means the device responded. **Verify** and **Check Mac** check the location separately.
 - A linked Mac follows when available. Turning off **Move with iPhone** requests a restore. **Set on iPhone only** leaves the Mac alone. A Mac can save a change before macOS uses it. Restarting may be necessary, including after a restore.
+- While Hub is on screen, the installed app checks its local connection, renews your last location and retries interruptions. The pin on the map stays a preview until you set it. **Restore this device** ends the renewal. **Settings → Keep screen awake** can prevent automatic locking during a session.
+- If precise location access is already allowed, Hub compares a fresh reading on the phone after each update. Only the result goes to the screen. **Reconnecting** means the change is still pending.
 - **Work offline** pauses device sync, address search, and map downloads. Saved places and typed coordinates still work. Resume syncing to send pending changes. If the map hasn’t been saved, the pin appears on a patterned background.
 
 Hub starts in warm dark mode and respects Reduce Motion. Choose **Settings → Appearance** for Light or Automatic.

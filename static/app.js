@@ -347,6 +347,15 @@
       .forEach((b) => b.setAttribute("aria-pressed", b.dataset.id === id));
   }
 
+  function recentlyVerified(d) {
+    const reading = engine.runtime.verified,
+      token = d.desired?.token;
+    return (
+      !!token &&
+      ((reading?.token === token && Date.now() - reading.at < 30000) ||
+        (d.checkedToken === token && Date.now() - d.checkedAt < 30000))
+    );
+  }
   function status(d) {
     const m = d.desired,
       ack = d.ack;
@@ -354,6 +363,7 @@
     if (local && !native) return ["Install the iPhone app", ""];
     if (local && engine.runtime.busy) return ["Connecting…", ""];
     if (local && !engine.runtime.paired) return ["Set up this device", ""];
+    if (local && engine.runtime.recovering) return [d.ack?.error || "Reconnecting…", "error"];
     if (!local && !d.enabled && (!m || ack?.state === "real")) return ["Following off", ""];
     if (!local && state.privateMode) return [ack ? "Sync paused" : "Saved · Sync paused", ""];
     if (!local && !navigator.onLine && !ack) return ["Saved · Waiting for internet", ""];
@@ -387,8 +397,7 @@
             return ["Saved · May need a restart", ""];
         }
       }
-      if (local && d.checkedToken === m.token && Date.now() - d.checkedAt < 300000)
-        return [label + " · Verified", "good"];
+      if (local && recentlyVerified(d)) return [label + " · Verified", "good"];
       if (age >= 5 && !local)
         return [label + " · Confirmed " + (age > 60 ? Math.floor(age / 60) + "h" : age + "m") + " ago", ""];
       return [label, "good"];
@@ -481,10 +490,22 @@
       r = engine.runtime;
     const d = state.follower || state.local;
     const active = d.desired?.mode === "location" && d.ack?.state === "applied" && same(p, d.desired);
-    const verified = active && d.checkedToken === d.desired.token && Date.now() - d.checkedAt < 300000;
-    const current = active && r.route !== false && !r.busy;
-    const caption = r.busy ? "Connecting" : current ? (verified ? "Verified" : "In use") : "Preview";
-    paint("mapState", '<i class="dot ' + (current ? "on" : r.busy ? "wait" : "idle") + '"></i>' + caption);
+    const verified = active && recentlyVerified(d);
+    const recovering = r.recovering && (d.desired?.mode === "real" || same(p, d.desired));
+    const current = active && r.route !== false && !r.busy && !recovering;
+    const caption = recovering
+      ? "Reconnecting"
+      : r.busy
+        ? "Connecting"
+        : current
+          ? verified
+            ? "Verified"
+            : "In use"
+          : "Preview";
+    paint(
+      "mapState",
+      '<i class="dot ' + (current ? "on" : r.busy || recovering ? "wait" : "idle") + '"></i>' + caption,
+    );
     $("mapState").classList.toggle("active", !!current);
     if ($("title").textContent !== p.name) $("title").textContent = p.name;
     $("detail").textContent = address(p);
@@ -510,7 +531,8 @@
       <div class="bar"><h3>This device</h3></div>
       ${
         native
-          ? `<div class="group"><div class="item">${badge("phone")}${item(r.prepared ? "Connection checked" : r.paired ? "Paired" : "Pairing needed", r.integrated ? "Local connection" : "Connect your local VPN first", "wrap")}</div></div>
+          ? `<div class="group"><div class="item">${badge("phone")}${item(r.recovering ? "Reconnecting" : r.prepared ? "Connected" : r.paired ? "Paired" : "Pairing needed", r.integrated ? "Works on this iPhone" : "Connect your local VPN first", "wrap")}</div>
+      ${setting("stayAwake", "Keep screen awake", "While Hub is open with a place set.", state.stayAwake)}</div>
       ${r.paired ? "" : "<p>Install from your Mac to pair.</p>"}
       <button class="secondary spaced" data-action="prepare" ${r.busy ? "disabled" : ""}>Check connection</button>
       <button class="secondary spaced" data-action="realLocal" ${r.busy ? "disabled" : ""}>Restore this device</button>`
@@ -891,6 +913,7 @@
         })
       )
         e.target.checked = !checked;
+      if (id === "stayAwake") engine.tick();
       if (id === "privateMode") {
         reverse++;
         layers();
